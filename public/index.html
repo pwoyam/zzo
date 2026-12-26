@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Zzo</title>
+  <script src="https://accounts.google.com/gsi/client" async></script>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/style.css" />
+  <div id="info"></div>
+  <button id="lang">English</button>
+  <div id="joy"></div>
+  <div id="tools"><button id="rb" aria-label="Reactions (R)">☺</button><button id="sb" aria-label="Stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg></button><button id="tb" aria-label="Leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v5M8 20h8"/></svg></button><button id="qb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></svg></button></div>
+  <div id="panel" hidden></div>
+  <div id="hud"></div>
+  <div id="reacts" hidden><button>👋<kbd>1</kbd></button><button>👏<kbd>2</kbd></button><button>💪<kbd>3</kbd></button></div>
+  <div id="focus" hidden>
+    <div id="state"></div>
+    <div id="ring">
+      <div>
+        <div id="big"></div>
+        <div id="sub"></div>
+      </div>
+    </div>
+    <button id="peek"></button>
+  </div>
+  <button id="back" hidden></button>
+  <div id="login">
+    <h1>Zzo</h1>
+    <p id="cta"></p>
+    <div id="g"></div>
+  </div>
+  <script type="importmap">
+    {
+      "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" }
+    }
+  </script>
+  <script type="module" src="/app.js"></script>
+</html>

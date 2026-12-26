@@ -1,0 +1,1 @@
+{"name":"zzo","private":true,"type":"module","scripts":{"test":"node --test","dev":"wrangler dev","db":"wrangler d1 execute zzo --local --file=schema.sql","deploy":"wrangler deploy"},"devDependencies":{"wrangler":"^4"}}

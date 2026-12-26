@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>مدیریت Zzo</title>
+  <style>
+    body {
+      font-family: Tahoma, sans-serif;
+      max-width: 700px;
+      margin: auto;
+      padding: 16px;
+    }
+    li {
+      margin: 8px 0;
+    }
+    button {
+      margin-inline-start: 6px;
+    }
+  </style>
+  <h1>مدیریت کاربران</h1>
+  <input id="q" placeholder="جستجو" /><button id="log">گزارش اقدامات</button>
+  <p><button id="health">سلامت سیستم</button><button id="board">رتبه‌بندی و VIP</button></p>
+  <p>
+    <input id="desk" type="number" min="0" max="99" placeholder="شماره میز (۰ تا ۹۹)" /><button
+      id="dOff"
+    >
+      غیرفعال</button
+    ><button id="dOn">فعال</button>
+  </p>
+  <ul id="list"></ul>
+  <pre id="out" dir="ltr"></pre>
+  <script type="module">
+    const get = async (p) => {
+      const r = await fetch('/api/admin/' + p);
+      if (!r.ok) {
+        out.textContent = 'دسترسی ندارید. اول با حساب سازنده وارد شوید.';
+        throw 0;
+      }
+      return r.json();
+    };
+    const btn = (text, fn) => {
+      const b = document.createElement('button');
+      b.textContent = text;
+      b.onclick = fn;
+      return b;
+    };
+    async function load() {
+      list.replaceChildren(
+        ...(await get('users?q=' + encodeURIComponent(q.value))).map((u) => {
+          const li = document.createElement('li');
+          li.textContent = `${u.username} (${u.email}) ${u.account_status}`;
+          const next = u.account_status === 'active' ? 'suspended' : 'active';
+          li.append(
+            btn(next === 'active' ? 'بازگرداندن' : 'تعلیق', async () => {
+              await fetch('/api/admin/status', {
+                method: 'POST',
+                body: JSON.stringify({ id: u.id, status: next }),
+              });
+              load();
+            }),
+            btn(
+              'جلسه‌ها',
+              async () =>
+                (out.textContent = (await get('sessions?id=' + u.id))
+                  .map((s) => new Date(s.ended_at).toISOString() + '  ' + s.duration_seconds + 's')
+                  .join('\n')),
+            ),
+          );
+          return li;
+        }),
+      );
+    }
+    for (const b of [health, board])
+      b.onclick = async () => (out.textContent = JSON.stringify(await get(b.id), null, 1));
+    const setDesk = async (off) => {
+      const r = await fetch('/api/admin/desk', {
+        method: 'POST',
+        body: JSON.stringify({ desk: desk.valueAsNumber, off }),
+      });
+      out.textContent = r.ok ? 'انجام شد' : 'خطا';
+    };
+    dOff.onclick = () => setDesk(true);
+    dOn.onclick = () => setDesk(false);
+    q.oninput = load;
+    log.onclick = async () => (out.textContent = JSON.stringify(await get('audit'), null, 1));
+    load();
+  </script>
+</html>

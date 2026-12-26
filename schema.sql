@@ -1,0 +1,12 @@
+CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,google_sub TEXT UNIQUE NOT NULL,email TEXT,username TEXT NOT NULL,account_status TEXT NOT NULL DEFAULT 'active',created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_sessions(token TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),expires_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS study_sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL REFERENCES users(id),seat TEXT,started_at INTEGER NOT NULL,ended_at INTEGER NOT NULL,duration_seconds INTEGER NOT NULL CHECK(duration_seconds>=0));
+CREATE INDEX IF NOT EXISTS i_study ON study_sessions(user_id,ended_at);
+CREATE TABLE IF NOT EXISTS vip_seat_assignments(day INTEGER NOT NULL,seat_number INTEGER NOT NULL CHECK(seat_number BETWEEN 1 AND 5),user_id TEXT NOT NULL REFERENCES users(id),PRIMARY KEY(day,seat_number),UNIQUE(day,user_id));
+CREATE TABLE IF NOT EXISTS user_goals(user_id TEXT PRIMARY KEY REFERENCES users(id),daily_goal_seconds INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS profiles(user_id TEXT PRIMARY KEY REFERENCES users(id),avatar TEXT NOT NULL CHECK(avatar IN('male','female')),country TEXT);
+CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL REFERENCES users(id),type TEXT NOT NULL,earned_at INTEGER NOT NULL,PRIMARY KEY(user_id,type));
+CREATE TABLE IF NOT EXISTS admin_audit_logs(id INTEGER PRIMARY KEY,admin_user_id TEXT NOT NULL,action TEXT NOT NULL,target_user_id TEXT,created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS study_session_events(id INTEGER PRIMARY KEY,session_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),event_type TEXT NOT NULL,server_timestamp INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS user_pictures(user_id TEXT PRIMARY KEY REFERENCES users(id),url TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS i_end ON study_sessions(ended_at);
