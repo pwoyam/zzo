@@ -7,7 +7,7 @@ const el = (tag, cls, ...kids) => {
 const button = (cls, text, onclick) => Object.assign(el('button', cls, text), { onclick, type: 'button' });
 const hm = (s) => `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`;
 
-export function initMenus({ api, t, mine, getBoards, loadBoards }) {
+export function initMenus({ api, t, mine, getBoards, loadBoards, install }) {
   const root = document.getElementById('panel');
   const fa = () => document.documentElement.lang === 'fa';
   const L = (f, e) => (fa() ? f : e);
@@ -33,6 +33,18 @@ export function initMenus({ api, t, mine, getBoards, loadBoards }) {
   }
 
   const card = (label, value) => el('div', 'card', el('small', '', label), el('b', '', value));
+
+  // PWA install row: Chrome/Android prompt when available, otherwise a short iOS hint.
+  const installRow = () => {
+    const info = install?.info?.() || {};
+    if (info.installed) return el('div', 'install-note', t('installed'));
+    if (info.canPrompt)
+      return button('primary install', t('install'), async () => {
+        if (await install.prompt()) close();
+      });
+    if (info.ios) return el('div', 'install-note', t('iosInstall'));
+    return null;
+  };
 
   async function stats() {
     const [s, me] = await Promise.all(['stats', 'me'].map(async (p) => (await api(p)).json()));
@@ -67,6 +79,7 @@ export function initMenus({ api, t, mine, getBoards, loadBoards }) {
         el('div', 'row', el('span', '', t('goal')),
           el('div', 'stepper', button('', '−', step(-0.5)), el('b', '', num(s.goal / 3600)), button('', '+', step(0.5)))),
         s.badges.length && el('div', 'badges', ...s.badges.map((n) => el('span', '', `🔥 ${num(n)}`))),
+        installRow(),
       ].filter(Boolean);
     };
     const account = () => {
@@ -94,6 +107,7 @@ export function initMenus({ api, t, mine, getBoards, loadBoards }) {
         button('primary', L('ذخیره', 'Save'), async () => {
           if ((await post('profile', { avatar, country: country.value })).ok) location.reload();
         }),
+        installRow(),
         admin,
         off,
       ].filter(Boolean);

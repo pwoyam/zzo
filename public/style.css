@@ -33,6 +33,10 @@ canvas {
   display: block;
   width: 100%;
   height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 button,
 input,
@@ -82,8 +86,8 @@ input:focus-visible {
 }
 #info {
   position: fixed;
-  top: 16px;
-  right: 16px;
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   z-index: 3;
   padding: 11px 18px;
   font-weight: 600;
@@ -93,8 +97,8 @@ input:focus-visible {
 }
 #tools {
   position: fixed;
-  top: 16px;
-  left: 16px;
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
   z-index: 3;
   display: flex;
   align-items: center;
@@ -143,8 +147,8 @@ input:focus-visible {
 }
 #lang {
   position: fixed;
-  top: 72px;
-  left: 16px;
+  top: calc(72px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
   z-index: 4;
   min-height: 34px;
   padding: 4px 14px;
@@ -153,8 +157,8 @@ input:focus-visible {
 }
 #announce {
   position: fixed;
-  top: 62px;
-  right: 16px;
+  top: calc(62px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
   z-index: 3;
   display: flex;
   align-items: center;
@@ -189,7 +193,8 @@ input:focus-visible {
   z-index: 8;
   display: grid;
   place-items: center;
-  padding: 20px;
+  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
+    calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
   background: radial-gradient(120% 90% at 50% 45%, #0c1a1433, #0a1410b3);
 }
 .login-card {
@@ -273,7 +278,7 @@ body:not(.entered) #lang:hover {
 /* ---------- find-seat guide ---------- */
 #guide {
   position: fixed;
-  bottom: 88px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
@@ -337,7 +342,7 @@ body:not(.entered) #lang:hover {
 
 #toast {
   position: fixed;
-  bottom: 150px;
+  bottom: calc(150px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translate(-50%, 8px);
   z-index: 12;
@@ -362,7 +367,7 @@ body:not(.entered) #lang:hover {
 /* ---------- bottom HUD ---------- */
 #hud {
   position: fixed;
-  bottom: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
@@ -388,25 +393,63 @@ body:not(.entered) #lang:hover {
 
 #joy {
   position: fixed;
-  left: 24px;
-  bottom: 100px;
-  width: 104px;
-  height: 104px;
+  left: calc(24px + env(safe-area-inset-left));
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  z-index: 2;
+  width: 108px;
+  height: 108px;
   border-radius: 50%;
-  background: #ffffff8c;
-  border: 1px solid var(--line);
+  background: #ffffff7a;
+  border: 1px solid #ffffff99;
   box-shadow: var(--shadow);
   touch-action: none;
+  display: grid;
+  place-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
-@media (pointer: fine) {
+#joy::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border-radius: 50%;
+  border: 1px dashed #00000022;
+  pointer-events: none;
+}
+#joy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #cfd2d8);
+  box-shadow:
+    0 4px 14px #00000038,
+    inset 0 -2px 4px #0000001a;
+  pointer-events: none;
+  touch-action: none;
+  will-change: transform;
+  transition: transform 0.09s linear;
+}
+#joy.on #joy-knob {
+  transition: none;
+  background: radial-gradient(circle at 35% 30%, #fff6e0, #ffcf70);
+}
+/* Desktop mouse/keyboard: hide the joystick. Hybrid laptops show it after the first touch. */
+@media (hover: hover) and (pointer: fine) {
   #joy {
     display: none;
   }
 }
+body.touch #joy {
+  display: grid;
+}
+body.focus #joy {
+  display: none;
+}
 
 #reacts {
   position: fixed;
-  bottom: 96px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
@@ -457,7 +500,8 @@ body:not(.entered) #lang:hover {
   align-items: center;
   justify-content: center;
   gap: 14px;
-  padding: 24px;
+  padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+    calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
   background: var(--f-bg);
   backdrop-filter: blur(30px) saturate(1.1);
   -webkit-backdrop-filter: blur(30px) saturate(1.1);
@@ -569,6 +613,22 @@ body:not(.entered) #lang:hover {
   color: var(--f-muted);
   min-height: 18px;
 }
+#deskbooks {
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8a5410;
+  background: #ffcf7030;
+  border: 1px solid #ffb84d66;
+}
+@media (prefers-color-scheme: dark) {
+  #deskbooks {
+    color: #ffcf70;
+    background: #ffcf701c;
+    border-color: #ffcf7040;
+  }
+}
 #peek {
   background: var(--f-paper);
   color: var(--f-ink);
@@ -594,7 +654,7 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 }
 #back {
   position: fixed;
-  bottom: 96px;
+  bottom: calc(96px + env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   z-index: 6;
@@ -837,6 +897,18 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 .sheet .link {
   text-align: center;
 }
+.install-note {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #14261f0f;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
+.sheet .install {
+  min-height: 44px;
+}
 .empty {
   text-align: center;
   color: var(--muted);
@@ -888,9 +960,9 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 /* ---------- responsive / mobile ---------- */
 @media (max-width: 720px) {
   #info {
-    top: 10px;
-    right: 10px;
-    max-width: calc(100vw - 88px);
+    top: calc(10px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    max-width: calc(100vw - 100px);
     padding: 8px 12px;
     font-size: 12px;
     white-space: nowrap;
@@ -898,41 +970,43 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
     text-overflow: ellipsis;
   }
   #lang {
-    top: 10px;
-    left: 10px;
-    min-height: 34px;
-    padding: 4px 12px;
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    min-height: 40px;
+    padding: 6px 14px;
     font-size: 12px;
   }
+  /* Full-width wrapping toolbar; two rows with 44px touch targets still clear #announce. */
   #tools {
-    top: 52px;
-    left: 10px;
+    top: calc(58px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
     gap: 2px;
     padding: 4px;
     flex-wrap: wrap;
-    max-width: calc(100vw - 20px);
+    max-width: none;
   }
   #tools button {
-    width: 34px;
-    height: 34px;
-    min-height: 34px;
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
     border-radius: 10px;
   }
   #tools svg {
-    width: 18px;
-    height: 18px;
+    width: 19px;
+    height: 19px;
   }
   #tools .sep {
     display: none;
   }
   #announce {
-    top: 96px;
-    right: 10px;
-    left: 10px;
+    top: calc(166px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    left: calc(10px + env(safe-area-inset-left));
     max-width: none;
   }
   #guide {
-    bottom: 200px;
+    bottom: calc(204px + env(safe-area-inset-bottom));
     max-width: calc(100vw - 20px);
     padding: 8px 10px;
   }
@@ -940,32 +1014,38 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
     margin-inline-start: 0;
   }
   #toast {
-    bottom: 210px;
+    bottom: calc(216px + env(safe-area-inset-bottom));
     font-size: 13px;
   }
   #hud {
-    bottom: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
     gap: 4px;
     padding: 5px;
+    max-width: calc(100vw - 20px);
   }
   #hud button {
-    min-height: 38px;
-    padding: 6px 14px;
+    min-height: 40px;
+    padding: 7px 14px;
     font-size: 13px;
   }
   #joy {
-    left: 12px;
-    bottom: 92px;
-    width: 96px;
-    height: 96px;
+    left: calc(12px + env(safe-area-inset-left));
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    width: 104px;
+    height: 104px;
+  }
+  #joy-knob {
+    width: 46px;
+    height: 46px;
   }
   #reacts,
   #back {
-    bottom: 84px;
+    bottom: calc(204px + env(safe-area-inset-bottom));
   }
   #focus {
     gap: 10px;
-    padding: 16px;
+    padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+      calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
   }
   #ring {
     width: min(74vw, 40vh);
@@ -977,15 +1057,47 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
   .sheet {
     width: 100%;
     height: calc(100dvh - 20px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
     padding: 18px;
     border-radius: 24px;
   }
   #panel {
-    padding: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
+      calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
   }
   .login-card {
     padding: 30px 22px 26px;
     border-radius: 26px;
+  }
+}
+/* Phones/tablets: 44px minimum touch targets for every control. */
+@media (pointer: coarse) {
+  #tools button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+  #tools svg {
+    width: 21px;
+    height: 21px;
+  }
+  #lang {
+    min-height: 44px;
+  }
+  #hud button {
+    min-height: 44px;
+  }
+  #guide-actions button {
+    min-height: 40px;
+    padding: 6px 14px;
+  }
+  #announce-x {
+    width: 36px;
+    height: 36px;
+    min-height: 36px;
+  }
+  #modes button {
+    min-height: 40px;
   }
 }
 @media (max-height: 520px) {
@@ -1000,5 +1112,39 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
   }
   #big {
     font-size: min(8vw, 12vh);
+  }
+}
+/* Landscape phones: keep the toolbar in one scrollable row so the scene stays visible. */
+@media (max-height: 520px) and (max-width: 900px) {
+  #tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    right: auto;
+    max-width: calc(100vw - 16px);
+    scrollbar-width: none;
+  }
+  #tools::-webkit-scrollbar {
+    display: none;
+  }
+  #announce {
+    top: calc(116px + env(safe-area-inset-top));
+  }
+  #joy {
+    width: 92px;
+    height: 92px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+  #joy-knob {
+    width: 42px;
+    height: 42px;
+  }
+  #hud {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  #guide,
+  #toast,
+  #reacts,
+  #back {
+    bottom: calc(172px + env(safe-area-inset-bottom));
   }
 }

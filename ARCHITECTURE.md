@@ -113,6 +113,8 @@ Cloudflare D1 (SQLite)
 }
 ```
 
+هر کاربر در `users` علاوه بر `seat`/`st`/`ms` دو فیلد `today` (ثانیه‌های مطالعهٔ امروز از نیمه‌شب تهران) و `total` (مجموع ثانیه‌ها) هم دارد. این دو از `Room.progress()` می‌آیند: یک کوئری تجمعی `GROUP BY user_id` روی `study_sessions` با کش ۳۰ ثانیه‌ای در حافظهٔ DO که پس از هر `save()` باطل می‌شود. هدف آن نمایش چراغ و کتاب‌های پیشرفت روی میز هر کاربر برای بقیهٔ حاضرین است. اگر D1 خطا بدهد، `progress()` آرایهٔ خالی برمی‌گرداند و `today/total` صفر می‌شوند (broadcast قطع نمی‌شود).
+
 کلاینت با دریافت آن، `state` را جایگزین و صحنه/راهنما/اطلاعیه را به‌روز می‌کند.
 
 ### سایر قابلیت‌های DO
@@ -156,6 +158,8 @@ Cloudflare D1 (SQLite)
 - **حالت تمرکز**: `focusMode` در `localStorage` (`free`/`25`/`50`)؛ حلقهٔ روزانه از `stats`، نوار پیشرفت جلسه، نمایش زمان باقی‌مانده، زنگ `chime()` هنگام پایان پومودورو. با توقف جلسه، `loadMe()` و `focusUI()` بلافاصله آمار و مجموع را تازه می‌کنند.
 - **پیدا کردن صندلی خالی**: `findFreeSeat()` نزدیک‌ترین صندلی باز (با در نظر گرفتن `taken`، `off`، `activeDesks` و قفل VIP/مدیر) را با `approachSpot()` انتخاب می‌کند؛ یک نشان نورانی (`beacon`) روی صندلی، فلش جهت و فاصله در `#guide` نمایش داده می‌شود و دکمهٔ «بریم» با یک glide نرم (`gliding`) دوربین را کنار صندلی می‌برد تا دکمهٔ «نشستن» فعال شود.
 - **کلیدها**: `WASD`/فلش‌ها حرکت، `F` نشستن، `S` شروع/توقف، `Esc` بلند شدن (ارسال `stand`؛ سرور خودش جلسه را می‌بندد)، `G` صندلی خالی، `R`/`1..3` ری‌اکشن.
+- **چراغ و کتاب‌های پیشرفت روی میز** (`syncDesks` / `animateDesks` در `app.js`): برای هر کاربر نشسته یک گروه روی میز صندلی‌اش ساخته می‌شود (با `makeDesk` و مختصات محلی که با `rotation.y = seat.r` به سمت میز می‌چرخد؛ برای صندلی‌های سکو روی میز گرد `y = 2.005`). چراغ شامل پایه/بازو/شیشهٔ `DoubleSide` با `emissive` و حباب است؛ رنگ با `lampColorAt(lampWarmth(today,total))` از `#b9c9d8` (سرد/کم) به `#ffcf70` و سپس `#ff9e3d` می‌رود و `emissiveIntensity`/حباب در حالت `studying` با `sin(now/820)` آرام نفس می‌کشد. پشتهٔ کتاب با `bookCountFor(today) = min(12, floor(seconds/1800))` ساخته می‌شود (هر کتاب یک `Group` شامل جلد رنگی + برگ‌های کرم، هندسهٔ مشترک `cube` و متریال‌های مشترک؛ کتاب نو با انیمیشن ۴۲۰ms می‌افتد). فقط صندلی خود کاربر یک `PointLight` مشترک (`selfLamp.light`، همیشه در صحنه و با intensity صفر در حالت نشسته‌نبودن) دارد تا هزینهٔ نورها ثابت بماند. `progressOf` برای خود کاربر از `day.week[6]` (‏`/api/stats`) + `total` (‏`/api/me`) + جلسهٔ زنده و برای بقیه از `u.today`/`u.total` سرور + `u.ms` استفاده می‌کند. `refresh()` و تیک یک‌ثانیه‌ای `frame()` همگام‌سازی را انجام می‌دهند؛ با ترک صندلی/تغییر صندلی `disposeDesk` گروه و متریال‌های اختصاصی را حذف می‌کند. با کتاب نو، toast و نشانگر «📚 N کتاب روی میزت چیده شد» (‏`#deskbooks` در حالت تمرکز) به‌روز می‌شوند.
+- **ورودی لمسی چندنقطه‌ای**: `cv` فقط یک پوینتر را برای چرخش دنبال می‌کند (`drag`, `dragX`, `dragY`) و دلتا را از `clientX/clientY` می‌سازد (`lookStep`) چون `movementX/Y` در لمسی صفر است؛ `#joy` پوینتر خودش را جدا `setPointerCapture` می‌کند و `stickKnob`/`stickAxis` شستی `#joy-knob` را جابه‌جا و محور آنالوگ را با لمس مردهٔ ۰٫۱۴ تولید می‌کنند. پس دو انگشت هم‌زمان (جوی‌استیک + صحنه) بدون تداخل کار می‌کنند. تشخیص لمسی از `pointer: coarse`/`pointerdown` با کلاس `body.touch` و متغیر `coarse` می‌آید.
 - **صرفه‌جویی منابع**: با `document.hidden` حلقهٔ رندر متوقف (`setAnimationLoop(null)`) و در بازگشت از سر گرفته می‌شود؛ `loadBoards` و `focusUI` هم در زبانهٔ مخفی اجرا نمی‌شوند.
 - **اطلاعیه**: متن `announcement` از `config`/`state` در نوار بالا نمایش داده می‌شود و قابل بستن است.
 
@@ -167,6 +171,12 @@ Cloudflare D1 (SQLite)
 - **شومینه**: نویز قهوه‌ای با lowpass متحرک + جرقه‌های کوتاه زمان‌بندی‌شده با `setTimeout`.
 - **همهمهٔ کتابخانه**: نویز صورتی کم‌گذر + سینوس‌های ۶۰/۱۲۰ هرتز + لایهٔ هوای ملایم.
 - هر صدا هنگام خاموش شدن، نودهایش متوقف و disconnect می‌شوند؛ `AudioContext` فقط پس از نخستین کلیک کاربر ساخته می‌شود.
+
+### PWA (`public/manifest.webmanifest` و `public/sw.js`)
+
+- `manifest.webmanifest`: نام «Zzo — کتابخانه مطالعه»، `short_name: Zzo`، `display: standalone`، `orientation: any`، `start_url: /?source=pwa`، `scope: /`، `theme_color`/`background_color: #14261f` و آیکون‌های `icon.svg` (any)، `icon-192.png`، `icon-512.png` (any + maskable).
+- `sw.js` (نسخهٔ `zzo-shell-v1`): در `install` فهرست پوسته (`/`, `/index.html`, `/style.css`, `/app.js`, `/scene.js`, `/menus.js`, `/audio.js`, `/manifest.webmanifest`, `/icon.svg`, `/icon-192.png`, `/icon-512.png`) را با `cache: 'reload'` و خطای مستقل برای هر فایل کش می‌کند و `skipWaiting` می‌زند؛ در `activate` کش‌های قدیمی را حذف و `clients.claim` می‌کند. در `fetch`: `GET` و same-origin فقط پردازش می‌شوند؛ `/api/*` فقط `fetch` مستقیم (هرگز کش نمی‌شود)؛ ناوبری‌ها network-first با فالبک کش `/`؛ سایر فایل‌های ثابت stale-while-revalidate (پاسخ کش‌شده فوری + به‌روزرسانی پس‌زمینه با `res.type === 'basic'`). درخواست‌های cross-origin (Google Sign-In، فونت، CDN سه‌بعدی) رها می‌شوند.
+- ثبت سرویس‌ورکر در ابتدای `app.js` انجام می‌شود و `beforeinstallprompt` در همان‌جا نگه داشته می‌شود تا `install` به `initMenus` داده شود؛ `menus.js` در تب‌های «مرور» و «حساب» دکمهٔ «نصب اپلیکیشن» (در صورت وجود prompt) یا پیام نصب‌شده/راهنمای iOS را نشان می‌دهد.
 
 ## امنیت و حریم خصوصی
 

@@ -359,6 +359,26 @@ export class Room extends DurableObject {
       await this.env.DB.prepare('INSERT OR IGNORE INTO study_sessions VALUES(?,?,?,?,?,?)')
         .bind(r.id, r.user_id, r.seat, r.started_at, r.ended_at, r.duration_seconds)
         .run();
+    this._progress = null; // saved seconds changed → refresh the desk progress cache
+  }
+  // Study seconds per user (today + all-time), cached briefly for desk lamp/book visuals.
+  async progress(now = Date.now()) {
+    if (this._progress && now - this._progress.at < 30000) return this._progress.map;
+    const map = new Map();
+    try {
+      const from = Math.floor((now + 12600000) / 86400000) * 86400000 - 12600000;
+      const rows =
+        (
+          await this.env.DB.prepare(
+            'SELECT user_id id,SUM(CASE WHEN ended_at>=? THEN duration_seconds ELSE 0 END) today,SUM(duration_seconds) total FROM study_sessions GROUP BY user_id',
+          )
+            .bind(from)
+            .all()
+        ).results || [];
+      for (const r of rows) map.set(r.id, { today: r.today || 0, total: r.total || 0 });
+    } catch {}
+    this._progress = { at: now, map };
+    return map;
   }
   async finish(id, u) {
     await this.save(id, u, Date.now());
@@ -416,11 +436,13 @@ export class Room extends DurableObject {
   }
   async broadcast(skip) {
     const all = await this.ctx.storage.list({ prefix: 'u:' }),
-      now = Date.now();
+      now = Date.now(),
+      progress = await this.progress(now);
     const socks = this.ctx.getWebSockets().filter((w) => w !== skip && w.readyState === 1);
     const users = socks.map((w) => {
       const a = w.deserializeAttachment(),
-        u = all.get('u:' + a.id);
+        u = all.get('u:' + a.id),
+        p = progress.get(a.id);
       return {
         id: a.id,
         name: a.name,
@@ -433,6 +455,8 @@ export class Room extends DurableObject {
         seat: u?.seat,
         st: u?.st,
         ms: u ? elapsedMs(u, now) : 0,
+        today: p?.today || 0,
+        total: p?.total || 0,
       };
     });
     const taken = [...all.values()].map((u) => u.seat),

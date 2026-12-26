@@ -71,6 +71,11 @@ const T = {
     dayGoal: 'هدف روزانه',
     session: 'جلسه',
     rate: 'تلاش زیاد بود؛ کمی بعد دوباره امتحان کن',
+    install: 'نصب اپلیکیشن',
+    installed: '✓ روی صفحهٔ اصلی نصب شده‌ای',
+    iosInstall: 'برای نصب: در سافاری دکمهٔ اشتراک‌گذاری ← «افزودن به صفحهٔ اصلی»',
+    touchHelp:
+      'جوی‌استیک سمت چپ: حرکت · کشیدن روی صفحه: چرخش دوربین · دکمه‌های پایین: نشستن، شروع و بلند شدن',
   },
   en: {
     enter: 'Enter the Library',
@@ -123,6 +128,10 @@ const T = {
     dayGoal: 'Daily goal',
     session: 'Session',
     rate: 'Too many attempts; try again shortly',
+    install: 'Install App',
+    installed: '✓ Installed on your home screen',
+    iosInstall: 'To install: in Safari tap Share → “Add to Home Screen”',
+    touchHelp: 'Joystick on the left: move · drag the screen: look around · bottom buttons: sit, start, stand',
   },
 };
 
@@ -145,8 +154,22 @@ let lang = localStorage.lang || 'fa',
   gliding = null,
   beacon = null,
   focusMode = localStorage.focusMode || 'free',
-  chimeFired = false;
+  chimeFired = false,
+  day = null,
+  dayAt = 0;
 if (!['free', '25', '50'].includes(focusMode)) focusMode = 'free';
+
+// Touch detection: phones/tablets always get the joystick and touch hints.
+const coarse = matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches;
+let low = localStorage.low ? localStorage.low === '1' : coarse;
+if (coarse) document.body.classList.add('touch');
+addEventListener(
+  'pointerdown',
+  (e) => {
+    if (e.pointerType === 'touch') document.body.classList.add('touch');
+  },
+  { passive: true },
+);
 
 const $ = (id) => document.getElementById(id),
   t = (k) => T[lang][k] || T.en[k] || k;
@@ -189,9 +212,39 @@ $('lang').onclick = () => {
   setLang();
   if (guide) updateGuide();
   focusUI();
+  updateDeskBadge();
 };
 setLang();
 initAudio();
+
+// ---- PWA: service worker (app shell offline, /api never cached) ----
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch((e) => console.warn('sw', e));
+}
+
+// ---- PWA install: Android/Chrome prompt or a short iOS hint in the Account sheet ----
+const standalone =
+  matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS =
+  /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+});
+addEventListener('appinstalled', () => (installPrompt = null));
+const install = {
+  info: () => ({ installed: standalone, canPrompt: !!installPrompt, ios: isIOS && !standalone }),
+  prompt: async () => {
+    if (!installPrompt) return false;
+    const e = installPrompt;
+    installPrompt = null;
+    e.prompt();
+    const r = await e.userChoice.catch(() => null);
+    return r?.outcome === 'accepted';
+  },
+};
 
 const people = new Map();
 let gltf = null;
@@ -493,6 +546,317 @@ function refresh() {
       drop(p);
       people.delete(id);
     }
+  syncDesks();
+}
+
+// ============================================================================
+// ---- Desk progress: warming desk lamp + growing book stack ----
+// Every seated user gets a small desk lamp on their side of the table; it warms
+// from a cool dim light to golden amber (#ffcf70 → #ff9e3d) as today's study
+// minutes and lifetime hours grow. Each 30 minutes studied today stacks another
+// hardcover book beside it (max 12). Other people see it on your desk too.
+// ============================================================================
+const DESK = {
+  MAX_BOOKS: 12,
+  selfSeat: null,
+  selfBooks: 0,
+  newBookUntil: 0,
+};
+const bookCountFor = (sec) => Math.min(12, Math.max(0, Math.floor((sec || 0) / 1800)));
+const lampWarmth = (todaySec, totalSec) =>
+  Math.min(
+    1,
+    0.08 +
+      0.72 * Math.min(1, (todaySec || 0) / 7200) +
+      0.3 * Math.min(1, (totalSec || 0) / 216000),
+  );
+function lampColorAt(w) {
+  const wc = Math.max(0, Math.min(1, w || 0));
+  const a = [0xb9, 0xc9, 0xd8],
+    b = [0xff, 0xcf, 0x70],
+    c = [0xff, 0x9e, 0x3d];
+  const [p, q, k] = wc < 0.5 ? [a, b, wc * 2] : [b, c, (wc - 0.5) * 2];
+  const h = (i) => Math.round(p[i] + (q[i] - p[i]) * k).toString(16).padStart(2, '0');
+  return '#' + h(0) + h(1) + h(2);
+}
+// World position of a local point on a seat's desk (local -z points at the table).
+function deskPoint(seat, lx, ly, lz) {
+  const c = Math.cos(seat.r), s = Math.sin(seat.r);
+  return [
+    seat.x + lx * c + lz * s,
+    (seat.y ? 2.005 : 0.805) + ly,
+    seat.z - lx * s + lz * c,
+  ];
+}
+const deskGeo = {
+  book: cube,
+  base: new THREE.CylinderGeometry(0.07, 0.085, 0.02, 14),
+  pole: new THREE.CylinderGeometry(0.011, 0.014, 0.24, 8),
+  arm: new THREE.CylinderGeometry(0.009, 0.011, 0.14, 6),
+  shade: new THREE.CylinderGeometry(0.05, 0.12, 0.125, 16, 1, true),
+  bulb: new THREE.SphereGeometry(0.042, 10, 8),
+  glow: new THREE.SphereGeometry(0.085, 12, 10),
+};
+const deskMat = {
+  book: ['#7a2e2e', '#2e4a6b', '#40603f', '#a9844a', '#5b4a6e', '#8c3f52', '#3a6b73', '#5a4632'].map(
+    (c) => new THREE.MeshLambertMaterial({ color: c }),
+  ),
+  page: new THREE.MeshLambertMaterial({ color: '#f7f1e1' }),
+  brass: new THREE.MeshLambertMaterial({ color: '#b08a44' }),
+};
+const desks = new Map();
+const selfLamp = { light: new THREE.PointLight('#b9c9d8', 0, 2.4, 2), base: 0, studying: false };
+scene.add(selfLamp.light);
+
+function makeBook(desk, i) {
+  const g = new THREE.Group();
+  const cover = new THREE.Mesh(deskGeo.book, deskMat.book[i % deskMat.book.length]);
+  cover.scale.set(0.21, 0.03, 0.148);
+  const pages = new THREE.Mesh(deskGeo.book, deskMat.page);
+  pages.scale.set(0.19, 0.024, 0.154);
+  pages.position.set(0.007, 0, 0);
+  g.add(cover, pages);
+  const y = 0.016 + i * 0.034,
+    ox = Math.sin(i * 1.7 + 0.4) * 0.014,
+    oz = Math.cos(i * 2.1 + 0.2) * 0.012,
+    yaw = Math.sin(i * 2.7 + 1.3) * (i % 3 === 2 ? 0.24 : 0.09);
+  g.userData = { y, yaw };
+  g.position.set(ox, y, oz);
+  g.rotation.y = yaw;
+  g.visible = false;
+  desk.stack.add(g);
+  return g;
+}
+
+function makeDesk(seat) {
+  const g = new THREE.Group();
+  g.position.set(seat.x, seat.y ? 2.005 : 0.805, seat.z);
+  g.rotation.y = seat.r;
+  g.visible = false;
+
+  // Small articulated desk lamp in the left corner of the seat's desk bay.
+  const lamp = new THREE.Group();
+  lamp.position.set(-0.3, 0, -0.78);
+  const base = new THREE.Mesh(deskGeo.base, deskMat.brass);
+  base.position.y = 0.01;
+  const pole = new THREE.Mesh(deskGeo.pole, deskMat.brass);
+  pole.position.y = 0.14;
+  const arm = new THREE.Mesh(deskGeo.arm, deskMat.brass);
+  arm.position.set(0.055, 0.285, 0);
+  arm.rotation.z = -1.05;
+  const shadeMat = new THREE.MeshLambertMaterial({
+    color: '#3b2a1c',
+    emissive: '#b9c9d8',
+    emissiveIntensity: 0.5,
+    side: THREE.DoubleSide,
+  });
+  const shade = new THREE.Mesh(deskGeo.shade, shadeMat);
+  shade.position.set(0.13, 0.24, 0);
+  shade.rotation.z = 0.28;
+  const bulbMat = new THREE.MeshBasicMaterial({ color: '#cfdae4' });
+  const bulb = new THREE.Mesh(deskGeo.bulb, bulbMat);
+  bulb.position.set(0.145, 0.205, 0);
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: '#ffcf70',
+    transparent: true,
+    opacity: 0.1,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  const glow = new THREE.Mesh(deskGeo.glow, glowMat);
+  glow.position.copy(bulb.position);
+  lamp.add(base, pole, arm, shade, bulb, glow);
+  g.add(lamp);
+
+  // Book stack on the right side of the bay, close to the center divider.
+  const stack = new THREE.Group();
+  stack.position.set(0.27, 0, -0.8);
+  g.add(stack);
+
+  scene.add(g);
+  return {
+    g,
+    stack,
+    shadeMat,
+    bulbMat,
+    glowMat,
+    books: [],
+    born: [],
+    shown: 0,
+    count: 0,
+    warmth: 0,
+    emiBase: 0.5,
+    glowBase: 0.1,
+    phase: 0,
+    studying: false,
+    animUntil: 0,
+    center: new THREE.Vector3(seat.x, 0, seat.z),
+  };
+}
+
+function disposeDesk(d) {
+  d.shadeMat.dispose();
+  d.bulbMat.dispose();
+  d.glowMat.dispose();
+  scene.remove(d.g);
+}
+
+function setDeskBooks(desk, n, now, animate) {
+  for (let i = 0; i < DESK.MAX_BOOKS; i++) {
+    if (i >= n) {
+      if (desk.books[i]) desk.books[i].visible = false;
+      continue;
+    }
+    let b = desk.books[i];
+    if (!b) {
+      b = desk.books[i] = makeBook(desk, i);
+      desk.born[i] = animate ? now : -1e9;
+      if (animate) {
+        b.scale.setScalar(0.2);
+        b.position.y = b.userData.y + 0.1;
+      }
+    }
+    b.visible = true;
+  }
+  desk.shown = n;
+}
+
+// Seconds studied today/total for a user, including the live session in progress.
+function progressOf(u, now) {
+  const studying = u.st === 'studying',
+    paused = u.st === 'paused',
+    sess = ((u.ms || 0) + (studying ? Math.max(0, now - at) : 0)) / 1000;
+  const live = studying || paused ? sess : 0;
+  if (u.id === me)
+    return {
+      today: (day ? day.week[6] || 0 : u.today || 0) + live,
+      total: (total || 0) + live,
+      studying,
+    };
+  return { today: (u.today || 0) + live, total: (u.total || 0) + live, studying };
+}
+
+function deskBooksText(n, fresh) {
+  if (lang === 'fa') {
+    const fa = n.toLocaleString('fa-IR');
+    return fresh ? `📚 کتاب جدید روی میزت چیده شد! (${fa})` : `📚 ${fa} کتاب روی میزت چیده شد`;
+  }
+  return fresh
+    ? `📚 A new book landed on your desk! (${n})`
+    : `📚 ${n} ${n === 1 ? 'book' : 'books'} on your desk`;
+}
+function updateDeskBadge() {
+  const el = $('deskbooks');
+  if (!el) return;
+  const n = DESK.selfSeat ? desks.get(DESK.selfSeat)?.count || 0 : 0;
+  const fresh = n > 0 && performance.now() < DESK.newBookUntil;
+  const text = n ? deskBooksText(n, fresh) : '';
+  el.hidden = !n;
+  if (el.textContent !== text) el.textContent = text;
+}
+
+function syncDesks(now = performance.now()) {
+  const want = new Map();
+  for (const u of state.users) {
+    if (!u.seat) continue;
+    const seat = seats.find((s) => s.id === u.seat);
+    if (seat) want.set(seat.id, { u, seat, p: progressOf(u, Date.now()) });
+  }
+  for (const [id, d] of desks)
+    if (!want.has(id)) {
+      disposeDesk(d);
+      desks.delete(id);
+    }
+  let self = null;
+  for (const [id, { u, seat, p }] of want) {
+    let d = desks.get(id);
+    const fresh = !d;
+    if (!d) {
+      d = makeDesk(seat);
+      desks.set(id, d);
+    }
+    const w = lampWarmth(p.today, p.total),
+      hex = lampColorAt(w);
+    d.seat = seat;
+    d.studying = p.studying;
+    d.phase = u.id ? u.id.length % 7 : 0;
+    d.warmth = w;
+    d.emiBase = 0.5 + 0.6 * w;
+    d.glowBase = 0.05 + 0.18 * w;
+    d.shadeMat.emissive.set(hex);
+    d.shadeMat.emissiveIntensity = d.emiBase;
+    d.bulbMat.color.set(hex);
+    d.glowMat.color.set(hex);
+    d.glowMat.opacity = d.glowBase;
+    const n = bookCountFor(p.today);
+    if (n !== d.count) {
+      setDeskBooks(d, n, now, !fresh && n > d.count);
+      if (!fresh && n > d.count) d.animUntil = now + 480;
+      d.count = n;
+    } else if (fresh) setDeskBooks(d, n, now, false);
+    if (u.id === me) self = { d, p };
+  }
+  if (self) {
+    const { d, p } = self;
+    if (DESK.selfSeat !== d.seat.id) {
+      DESK.selfSeat = d.seat.id;
+      DESK.selfBooks = d.count; // books already earned today do not trigger a toast
+    } else if (d.count > DESK.selfBooks) {
+      DESK.selfBooks = d.count;
+      DESK.newBookUntil = now + 6000;
+      toast(deskBooksText(d.count, true));
+    } else if (d.count < DESK.selfBooks) DESK.selfBooks = d.count;
+    const [lx, ly, lz] = deskPoint(d.seat, -0.155, 0.205, -0.78);
+    selfLamp.light.position.set(lx, ly, lz);
+    selfLamp.light.color.set(lampColorAt(d.warmth));
+    selfLamp.base = 0.25 + 1.1 * d.warmth;
+    selfLamp.studying = p.studying;
+  } else {
+    if (DESK.selfSeat !== null) {
+      DESK.selfSeat = null;
+      DESK.selfBooks = 0;
+      DESK.newBookUntil = 0;
+    }
+    selfLamp.base = 0;
+    selfLamp.light.intensity = 0;
+  }
+  updateDeskBadge();
+}
+
+function animateDesks(now) {
+  const cp = cam.position;
+  for (const d of desks.values()) {
+    const dx = d.center.x - cp.x,
+      dz = d.center.z - cp.z;
+    d.g.visible = dx * dx + dz * dz < 36 * 36;
+    if (!d.g.visible) continue;
+    if (d.animUntil) {
+      if (now < d.animUntil) {
+        for (let i = 0; i < d.shown; i++) {
+          const b = d.books[i],
+            born = d.born[i];
+          if (!b || born < -1e8) continue;
+          const t = Math.max(0, Math.min(1, (now - born) / 420)),
+            e = 1 - Math.pow(1 - t, 3);
+          b.scale.setScalar(0.2 + 0.8 * e);
+          b.position.y = b.userData.y + 0.1 * (1 - e);
+        }
+      } else {
+        d.animUntil = 0;
+        for (let i = 0; i < d.shown; i++) {
+          const b = d.books[i];
+          if (!b) continue;
+          b.scale.setScalar(1);
+          b.position.y = b.userData.y;
+        }
+      }
+    }
+    if (d.studying) {
+      const breath = Math.sin(now / 820 + d.phase);
+      d.shadeMat.emissiveIntensity = d.emiBase * (1 + breath * 0.07);
+      d.glowMat.opacity = d.glowBase * (1 + breath * 0.18);
+    }
+  }
 }
 
 const api = (p, o) => fetch('/api/' + p, o);
@@ -501,6 +865,14 @@ async function loadMe() {
   if (!r.ok) return false;
   total = (await r.json()).total;
   return true;
+}
+async function loadDay() {
+  dayAt = Date.now();
+  try {
+    const r = await api('stats');
+    if (r.ok) day = await r.json();
+  } catch {}
+  return day;
 }
 let lastPos = '',
   replaced = false;
@@ -555,7 +927,10 @@ function connect() {
     if (Number.isInteger(m.maxCapacity)) cfg.maxCapacity = m.maxCapacity;
     if (typeof m.announcement === 'string') setAnnounce(m.announcement);
     const s = seats.find((s) => s.id === mine()?.seat);
-    if (s && !was) yaw = s.r;
+    if (s && !was) {
+      yaw = s.r;
+      loadDay();
+    }
     if (prevSeat && !s) {
       cam.position.set(prevSeat.x + Math.sin(prevSeat.r) * 0.7, 0, prevSeat.z + Math.cos(prevSeat.r) * 0.7);
       cam.position.y = groundY(cam.position.x, cam.position.z) + 1.65;
@@ -578,6 +953,7 @@ function connect() {
 }
 async function enter() {
   if (!(await loadMe())) return false;
+  loadDay();
   $('login').hidden = true;
   document.body.classList.add('entered');
   orbiting = false;
@@ -644,11 +1020,10 @@ if (!(await enter())) {
 }
 setAnnounce(cfg.announcement);
 
-initMenus({ api, t, mine, loadBoards, getBoards: () => boards });
+initMenus({ api, t, mine, loadBoards, getBoards: () => boards, install });
 
 const goal = new THREE.Vector3();
-let step = 0,
-  low = localStorage.low ? localStorage.low === '1' : matchMedia('(pointer: coarse)').matches;
+let step = 0;
 const qb = $('qb');
 function quality() {
   gl.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 1.75));
@@ -671,10 +1046,12 @@ quality();
 if (!localStorage.helped) {
   const h = document.createElement('button');
   h.id = 'help';
+  const touchHelp = coarse || 'ontouchstart' in window;
   h.style.cssText =
-    'position:fixed;bottom:100px;left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:90vw';
-  h.textContent =
-    lang === 'fa'
+    `position:fixed;bottom:${touchHelp ? 'calc(208px + env(safe-area-inset-bottom))' : '100px'};left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:90vw`;
+  h.textContent = touchHelp
+    ? t('touchHelp')
+    : lang === 'fa'
       ? 'برای قفل‌شدن موس کلیک کن. WASD: حرکت، F: نشستن، S: شروع/توقف، Esc: بلند شدن، G: صندلی خالی، R: ری‌اکشن'
       : 'Click to lock the mouse. WASD: move. F: sit. S: start/stop. Esc: stand. G: find a seat. R: reactions.';
   h.onclick = () => {
@@ -846,8 +1223,7 @@ $('fsb').onclick = () => {
 };
 
 // ---- Focus mode (Free / Pomodoro 25 / 50) ----
-let peek = false,
-  day = null;
+let peek = false;
 let drawn = 0,
   guiTick = 0,
   tick = 0,
@@ -872,13 +1248,18 @@ async function focusUI() {
       chimeFired = false;
     }
     was_ = st;
-    const r = await api('stats');
-    if (r.ok) day = await r.json();
+    dayAt = Date.now();
+    await loadDay();
+  } else if (u?.seat && Date.now() - dayAt > 60000) {
+    // Keep today's desk progress fresh across devices and the Tehran midnight rollover.
+    dayAt = Date.now();
+    loadDay();
   }
   const on = !!st && !peek;
   $('focus').hidden = !on;
   $('back').hidden = !(st && peek);
   document.body.classList.toggle('focus', on);
+  updateDeskBadge();
   if (!st) return;
   const fa = lang === 'fa',
     ms = u.ms + (st === 'studying' ? Date.now() - at : 0),
@@ -917,10 +1298,32 @@ setInterval(() => {
 }, 500);
 
 // ---- Input ----
+// Pure helpers (kept side-effect free so they can be unit-checked in a JS sandbox).
+function lookStep(yaw, pitch, dx, dy, sens) {
+  return [yaw - dx * sens, Math.max(-1.2, Math.min(1.2, pitch - dy * sens))];
+}
+function stickKnob(dx, dy, r) {
+  const l = Math.hypot(dx, dy);
+  return l > r && l ? [(dx * r) / l, (dy * r) / l] : [dx, dy];
+}
+function stickAxis(dx, dy, r) {
+  if (!r) return [0, 0];
+  const [kx, ky] = stickKnob(dx, dy, r);
+  const x = kx / r,
+    y = ky / r,
+    l = Math.hypot(x, y),
+    dead = 0.14;
+  if (l <= dead) return [0, 0];
+  const m = (l - dead) / (1 - dead) / l;
+  return [x * m, y * m];
+}
+
 let keys = {},
   jx = 0,
   jy = 0,
-  drag,
+  drag = null,
+  dragX = 0,
+  dragY = 0,
   sent = 0;
 cam.position.set(0, 1.65, 30);
 onkeydown = (e) => {
@@ -929,18 +1332,79 @@ onkeydown = (e) => {
 onblur = () => (keys = {});
 onkeyup = (e) => (keys[e.code] = 0);
 const cv = gl.domElement;
+const LOOK_MOUSE = 0.004,
+  LOOK_TOUCH = 0.0052;
+const endLook = (e) => {
+  if (e.pointerId !== drag) return;
+  drag = null;
+  try {
+    cv.releasePointerCapture(e.pointerId);
+  } catch {}
+};
 cv.onpointerdown = (e) => {
-  if (document.pointerLockElement) return;
+  if (document.pointerLockElement || drag !== null) return;
   drag = e.pointerId;
-  cv.setPointerCapture(drag);
+  dragX = e.clientX;
+  dragY = e.clientY;
+  try {
+    cv.setPointerCapture(drag);
+  } catch {}
 };
-cv.onpointerup = () => (drag = null);
+cv.onpointerup = endLook;
+cv.onpointercancel = endLook;
+cv.onlostpointercapture = endLook;
 cv.onpointermove = (e) => {
-  if (document.pointerLockElement !== cv && e.pointerId !== drag) return;
-  yaw -= e.movementX * 0.004;
-  pitch = Math.max(-1.2, Math.min(1.2, pitch - e.movementY * 0.004));
+  if (document.pointerLockElement === cv) {
+    // Desktop mouse while pointer-locked: movementX/Y are reliable here.
+    [yaw, pitch] = lookStep(yaw, pitch, e.movementX || 0, e.movementY || 0, LOOK_MOUSE);
+    return;
+  }
+  if (e.pointerId !== drag) return;
+  // Touch pointermove often reports movementX/Y as 0 (or missing), so derive the
+  // delta from this pointer's previous client position instead.
+  const dx = e.clientX - dragX,
+    dy = e.clientY - dragY;
+  dragX = e.clientX;
+  dragY = e.clientY;
+  [yaw, pitch] = lookStep(yaw, pitch, dx, dy, e.pointerType === 'touch' ? LOOK_TOUCH : LOOK_MOUSE);
 };
-const joy = $('joy');
+const joy = $('joy'),
+  joyKnob = $('joy-knob');
+let joyPtr = null;
+function joyApply(e) {
+  const r = joy.getBoundingClientRect(),
+    cx = r.left + r.width / 2,
+    cy = r.top + r.height / 2,
+    radius = Math.max(24, r.width * 0.28),
+    dx = e.clientX - cx,
+    dy = e.clientY - cy;
+  const [kx, ky] = stickKnob(dx, dy, radius);
+  if (joyKnob) joyKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+  [jx, jy] = stickAxis(dx, dy, radius);
+}
+function joyReset() {
+  joyPtr = null;
+  jx = jy = 0;
+  joy.classList.remove('on');
+  if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
+}
+joy.onpointerdown = (e) => {
+  if (joyPtr !== null) return;
+  joyPtr = e.pointerId;
+  joy.classList.add('on');
+  try {
+    joy.setPointerCapture(e.pointerId);
+  } catch {}
+  joyApply(e);
+  e.preventDefault();
+};
+joy.onpointermove = (e) => {
+  if (e.pointerId !== joyPtr) return;
+  joyApply(e);
+};
+joy.onpointerup = joy.onpointercancel = joy.onlostpointercapture = (e) => {
+  if (e.pointerId === joyPtr) joyReset();
+};
 let reactTimer;
 function reacts(open = $('reacts').hidden) {
   clearTimeout(reactTimer);
@@ -971,14 +1435,6 @@ addEventListener('keydown', (e) => {
 cv.onclick = (e) => {
   if (e.pointerType === 'mouse' && !mine()?.seat && !orbiting) cv.requestPointerLock()?.catch?.(() => {});
 };
-joy.onpointerdown = (e) => joy.setPointerCapture(e.pointerId);
-joy.onpointermove = (e) => {
-  if (!joy.hasPointerCapture(e.pointerId)) return;
-  const r = joy.getBoundingClientRect();
-  jx = Math.max(-1, Math.min(1, (e.clientX - r.x - 50) / 50));
-  jy = Math.max(-1, Math.min(1, (e.clientY - r.y - 50) / 50));
-};
-joy.onpointerup = joy.onpointercancel = () => (jx = jy = 0);
 
 function hud() {
   const u = mine();
@@ -1093,6 +1549,11 @@ function frame(now) {
     }
   }
   cam.rotation.set(pitch, yaw, 0);
+  // Warm desk lamp: subtle breathing while studying (brighter/flatter otherwise).
+  if (selfLamp.base)
+    selfLamp.light.intensity =
+      selfLamp.base * (1 + (selfLamp.studying ? 0.07 : 0.02) * Math.sin(now / 780));
+  animateDesks(now);
   hud();
   if (guide && now - guiTick > 150) {
     guiTick = now;
@@ -1100,6 +1561,7 @@ function frame(now) {
   }
   if (now - tick > 1000) {
     tick = now;
+    syncDesks(now);
     for (const [m, z, far] of details)
       m.visible = !low
         ? Math.abs(cam.position.z - z) < far
