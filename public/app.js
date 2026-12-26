@@ -17,6 +17,7 @@ import {
   groundY,
   free,
   blocked,
+  resizeViewport,
 } from './scene.js';
 
 const T = {
@@ -176,6 +177,70 @@ const $ = (id) => document.getElementById(id),
 const fmt = (ms) => new Date(Math.max(0, ms)).toISOString().slice(11, 19);
 const soundKeys = { rain: 'soundRain', fire: 'soundFire', hum: 'soundHum' };
 
+// ---- Chrome layout on phones: keep the bottom stack (toast / guide / reactions / back) clear
+// of the HUD and the joystick. Their CSS uses --hud-clear and --bottom-ui-bottom, measured from
+// the real element boxes so wrapped HUD buttons or hidden chrome never cause overlaps. ----
+const rootStyle = document.documentElement.style;
+let chromeQueued = 0;
+function setCssVar(name, val) {
+  if (rootStyle.getPropertyValue(name) !== val) {
+    if (val) rootStyle.setProperty(name, val);
+    else rootStyle.removeProperty(name);
+  }
+}
+function layoutChrome() {
+  chromeQueued = 0;
+  const vv = window.visualViewport;
+  const h = Math.max(1, (vv && vv.height) || innerHeight);
+  const hud = $('hud'),
+    joy = $('joy'),
+    topUi = $('top-ui'),
+    bottomUi = $('bottom-ui');
+  let hudClear = 0;
+  if (hud.childElementCount) {
+    const r = hud.getBoundingClientRect();
+    if (r.height) hudClear = Math.max(0, h - r.top + 8);
+  }
+  setCssVar('--hud-clear', hudClear ? hudClear.toFixed(1) + 'px' : '');
+  // Top of the band the bottom stack may use (below the stacked top chrome).
+  let topBottom = 0;
+  if (topUi) {
+    const tr = topUi.getBoundingClientRect();
+    if (tr.height) topBottom = Math.max(0, tr.bottom);
+  }
+  setCssVar('--top-ui-bottom', topBottom ? topBottom.toFixed(1) + 'px' : '');
+  let bottom = hudClear;
+  if (getComputedStyle(joy).display !== 'none') {
+    const jr = joy.getBoundingClientRect();
+    const br = bottomUi ? bottomUi.getBoundingClientRect() : null;
+    // In short landscape the stack starts to the right of the joystick, so it need not clear it.
+    const beside = br && br.width > 0 && (jr.right + 6 <= br.left || jr.left >= br.right + 6);
+    if (jr.height && !beside) bottom = Math.max(bottom, h - jr.top + 10);
+  }
+  setCssVar('--bottom-ui-bottom', bottom ? bottom.toFixed(1) + 'px' : '');
+  if (bottomUi) {
+    const scrolls =
+      bottomUi.childElementCount > 0 && bottomUi.scrollHeight > bottomUi.clientHeight + 1;
+    bottomUi.classList.toggle('can-scroll', scrolls);
+    // Keep the interactive controls nearest the HUD visible when the stack has to scroll.
+    if (scrolls) bottomUi.scrollTop = bottomUi.scrollHeight;
+  }
+}
+function queueChrome() {
+  if (!chromeQueued) chromeQueued = requestAnimationFrame(layoutChrome);
+}
+addEventListener('resize', queueChrome, { passive: true });
+addEventListener('orientationchange', () => {
+  queueChrome();
+  setTimeout(layoutChrome, 350);
+});
+window.visualViewport?.addEventListener('resize', queueChrome, { passive: true });
+if (window.ResizeObserver) {
+  const ro = new ResizeObserver(queueChrome);
+  for (const el of [$('hud'), $('joy'), $('top-ui'), $('bottom-ui')]) if (el) ro.observe(el);
+}
+layoutChrome();
+
 function updateModeButtons() {
   const labels = { free: 'modeFree', 25: 'mode25', 50: 'mode50' };
   for (const b of document.querySelectorAll('#modes button')) {
@@ -205,6 +270,7 @@ function setLang() {
   $('guide-x').textContent = t('cancel');
   updateModeButtons();
   shown = '';
+  queueChrome();
 }
 $('lang').onclick = () => {
   lang = lang === 'fa' ? 'en' : 'fa';
@@ -956,6 +1022,7 @@ async function enter() {
   loadDay();
   $('login').hidden = true;
   document.body.classList.add('entered');
+  queueChrome();
   orbiting = false;
   yaw = 0;
   pitch = 0;
@@ -1027,7 +1094,7 @@ let step = 0;
 const qb = $('qb');
 function quality() {
   gl.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 1.75));
-  gl.setSize(innerWidth, innerHeight);
+  resizeViewport();
   gl.shadowMap.enabled = !low;
   sun.castShadow = !low;
   scene.traverse((o) => {
@@ -1046,9 +1113,8 @@ quality();
 if (!localStorage.helped) {
   const h = document.createElement('button');
   h.id = 'help';
+  h.type = 'button';
   const touchHelp = coarse || 'ontouchstart' in window;
-  h.style.cssText =
-    `position:fixed;bottom:${touchHelp ? 'calc(208px + env(safe-area-inset-bottom))' : '100px'};left:50%;transform:translateX(-50%);z-index:2;width:max-content;max-width:90vw`;
   h.textContent = touchHelp
     ? t('touchHelp')
     : lang === 'fa'
@@ -1057,8 +1123,11 @@ if (!localStorage.helped) {
   h.onclick = () => {
     localStorage.helped = 1;
     h.remove();
+    queueChrome();
   };
-  document.body.append(h);
+  // Lives in the bottom stack on phones (style.css); fixed above the HUD on desktop.
+  ($('bottom-ui') || document.body).prepend(h);
+  queueChrome();
 }
 
 // ---- Announcement, toast, find-seat guide ----
@@ -1069,14 +1138,17 @@ function setAnnounce(text) {
   const box = $('announce');
   if (!clean || clean === announceDismissed) {
     box.hidden = true;
+    queueChrome();
     return;
   }
   $('announce-text').textContent = clean;
   box.hidden = false;
+  queueChrome();
 }
 $('announce-x').onclick = () => {
   announceDismissed = lastAnnounce || '';
   $('announce').hidden = true;
+  queueChrome();
 };
 
 let toastTimer;
@@ -1084,11 +1156,18 @@ function toast(msg, ms = 2800) {
   const el = $('toast');
   el.textContent = msg;
   el.hidden = false;
-  requestAnimationFrame(() => el.classList.add('show'));
+  queueChrome();
+  requestAnimationFrame(() => {
+    el.classList.add('show');
+    queueChrome();
+  });
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.classList.remove('show');
-    setTimeout(() => (el.hidden = true), 250);
+    setTimeout(() => {
+      el.hidden = true;
+      queueChrome();
+    }, 250);
   }, ms);
 }
 
@@ -1161,10 +1240,12 @@ function setGuide(g) {
     $('guide').hidden = true;
     $('fsb').classList.remove('on');
     $('fsb').setAttribute('aria-pressed', 'false');
+    queueChrome();
     return;
   }
   showBeacon(g.seat);
   $('guide').hidden = false;
+  queueChrome();
   $('fsb').classList.add('on');
   $('fsb').setAttribute('aria-pressed', 'true');
   updateGuide();
@@ -1259,6 +1340,7 @@ async function focusUI() {
   $('focus').hidden = !on;
   $('back').hidden = !(st && peek);
   document.body.classList.toggle('focus', on);
+  queueChrome();
   updateDeskBadge();
   if (!st) return;
   const fa = lang === 'fa',
@@ -1409,6 +1491,7 @@ let reactTimer;
 function reacts(open = $('reacts').hidden) {
   clearTimeout(reactTimer);
   $('reacts').hidden = !open;
+  queueChrome();
   if (open) reactTimer = setTimeout(() => reacts(false), 4000);
 }
 const send = (m) => ws?.readyState === 1 && ws.send(JSON.stringify(m));
@@ -1464,6 +1547,7 @@ function hud() {
       return b;
     }),
   );
+  queueChrome();
 }
 
 let wasSeated = false,

@@ -2,7 +2,10 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#14261f" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -24,16 +27,12 @@
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <div id="info"></div>
-    <button id="lang" type="button">English</button>
-    <div id="announce" hidden>
-      <span id="announce-text"></span>
-      <button id="announce-x" type="button" aria-label="بستن">✕</button>
-    </div>
-    <div id="joy" aria-label="Joystick">
-      <div id="joy-knob"></div>
-    </div>
-    <div id="tools">
+    <!-- Top chrome: row 1 = language + info pill, row 2 = tools toolbar, row 3 = announcement.
+         On desktop #top-ui is display:contents so children keep their fixed positions. -->
+    <div id="top-ui">
+      <button id="lang" type="button">English</button>
+      <div id="info"></div>
+      <div id="tools">
       <button id="rb" type="button" aria-label="Reactions (R)" title="Reactions (R)">☺</button>
       <button id="sb" type="button" aria-label="Stats" title="Stats">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -72,25 +71,38 @@
           <path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" />
         </svg>
       </button>
-    </div>
-    <div id="panel" hidden></div>
-    <div id="guide" hidden>
-      <span id="guide-arrow" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M12 3l6 16-6-4-6 4z" /></svg>
-      </span>
-      <div id="guide-text"></div>
-      <div id="guide-actions">
-        <button id="guide-go" type="button"></button>
-        <button id="guide-x" type="button"></button>
+      </div>
+      <div id="announce" hidden>
+        <span id="announce-text"></span>
+        <button id="announce-x" type="button" aria-label="بستن">✕</button>
       </div>
     </div>
-    <div id="toast" role="status" aria-live="polite" hidden></div>
-    <div id="hud"></div>
-    <div id="reacts" hidden>
-      <button type="button">👋<kbd>1</kbd></button>
-      <button type="button">👏<kbd>2</kbd></button>
-      <button type="button">💪<kbd>3</kbd></button>
+    <div id="joy" aria-label="Joystick">
+      <div id="joy-knob"></div>
     </div>
+    <div id="panel" hidden></div>
+    <!-- Bottom chrome: a vertical stack (toast → guide → reactions → back) that sits above the
+         HUD and the joystick. On desktop #bottom-ui is display:contents and children stay fixed. -->
+    <div id="bottom-ui">
+      <div id="toast" role="status" aria-live="polite" hidden></div>
+      <div id="guide" hidden>
+        <span id="guide-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 3l6 16-6-4-6 4z" /></svg>
+        </span>
+        <div id="guide-text"></div>
+        <div id="guide-actions">
+          <button id="guide-go" type="button"></button>
+          <button id="guide-x" type="button"></button>
+        </div>
+      </div>
+      <div id="reacts" hidden>
+        <button type="button">👋<kbd>1</kbd></button>
+        <button type="button">👏<kbd>2</kbd></button>
+        <button type="button">💪<kbd>3</kbd></button>
+      </div>
+      <button id="back" type="button" hidden></button>
+    </div>
+    <div id="hud"></div>
     <div id="focus" hidden>
       <div id="state"></div>
       <div id="modes" role="group">
@@ -110,7 +122,6 @@
       <div id="deskbooks" hidden></div>
       <button id="peek" type="button"></button>
     </div>
-    <button id="back" type="button" hidden></button>
     <div id="login">
       <div class="login-card">
         <div class="brand">Zzo</div>

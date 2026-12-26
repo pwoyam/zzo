@@ -3,7 +3,7 @@
 // - Navigations: network-first with the cached shell as offline fallback.
 // - /api/*: network-only. Auth responses, live stats and the WebSocket upgrade are
 //   never written to the cache.
-const VERSION = 'zzo-shell-v1';
+const VERSION = 'zzo-shell-v2';
 const SHELL = [
   '/',
   '/index.html',

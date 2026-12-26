@@ -9,15 +9,32 @@
   --gold: #c29a4b;
   --gold-soft: #e8c374;
   --pine: #14261f;
+  /* App viewport box: JS keeps these in sync with visualViewport so iOS Safari's dynamic
+     toolbar never cuts or stretches the 3D canvas or pushes bottom controls off-screen. */
+  --app-w: 100vw;
+  --app-h: 100vh;
+  --app-h: 100dvh;
+  --panel-pad: 12px;
+  --login-pad: 16px;
 }
 * {
   box-sizing: border-box;
 }
 html,
 body {
+  width: var(--app-w);
   height: 100%;
+  height: var(--app-h);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html {
+  background: #14261f;
 }
 body {
+  position: fixed;
+  top: 0;
+  left: 0;
   margin: 0;
   overflow: hidden;
   font-family: Vazirmatn, -apple-system, BlinkMacSystemFont, Tahoma, sans-serif;
@@ -25,18 +42,27 @@ body {
   color: var(--ink);
   touch-action: none;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   text-rendering: optimizeLegibility;
 }
 canvas {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
   display: block;
-  width: 100%;
-  height: 100%;
+  width: var(--app-w);
+  height: var(--app-h);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+/* Chrome wrappers: transparent on desktop (children keep their own fixed positions);
+   turned into real layout containers on phones in the responsive section below. */
+#top-ui,
+#bottom-ui {
+  display: contents;
 }
 button,
 input,
@@ -185,20 +211,56 @@ input:focus-visible {
 #announce-x:hover {
   background: #ffffff33;
 }
+#announce-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#help {
+  position: fixed;
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: max-content;
+  max-width: min(90vw, 520px);
+  padding: 9px 16px;
+  border-radius: 14px;
+  border: 1px solid #ffffff80;
+  background: var(--glass);
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.7;
+  text-align: center;
+}
 
 /* ---------- login: glass card over the live 3D library ---------- */
 #login {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-w);
+  height: var(--app-h);
   z-index: 8;
   display: grid;
   place-items: center;
-  padding: calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right))
-    calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left));
+  padding: calc(var(--login-pad) + env(safe-area-inset-top))
+    calc(var(--login-pad) + env(safe-area-inset-right))
+    calc(var(--login-pad) + env(safe-area-inset-bottom))
+    calc(var(--login-pad) + env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: radial-gradient(120% 90% at 50% 45%, #0c1a1433, #0a1410b3);
 }
 .login-card {
   width: min(430px, 100%);
+  max-height: calc(
+    var(--app-h) - 2 * var(--login-pad) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 38px 32px 34px;
   border-radius: 32px;
   text-align: center;
@@ -260,7 +322,8 @@ body:not(.entered) #toast,
 body:not(.entered) #reacts,
 body:not(.entered) #focus,
 body:not(.entered) #back,
-body:not(.entered) #panel {
+body:not(.entered) #panel,
+body:not(.entered) #bottom-ui {
   display: none !important;
 }
 body:not(.entered) #lang {
@@ -493,20 +556,37 @@ body.focus #joy {
   --f-on-bg: #1d1d1f;
   --f-on-ink: #ffffff;
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-w);
+  height: var(--app-h);
   z-index: 5;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: calc(24px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
-    calc(24px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+  justify-content: flex-start;
+  gap: 12px;
+  padding: calc(16px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right))
+    calc(88px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   background: var(--f-bg);
   backdrop-filter: blur(30px) saturate(1.1);
   -webkit-backdrop-filter: blur(30px) saturate(1.1);
   color: var(--f-ink);
   animation: in 0.4s;
+}
+/* Flex spacers center the focus content when it fits, and collapse to 0 when the screen is
+   short so the top of the content stays reachable by scrolling. */
+#focus::before,
+#focus::after {
+  content: '';
+  flex: 1 1 0;
+  min-height: 0;
+}
+#focus > * {
+  flex: none;
 }
 @media (prefers-color-scheme: dark) {
   #focus {
@@ -553,16 +633,18 @@ body.focus #joy {
 }
 #ring {
   width: min(68vw, 44vh);
+  width: min(68vw, 44dvh);
   aspect-ratio: 1;
   border-radius: 50%;
   display: grid;
   place-items: center;
+  container-type: size;
   background: conic-gradient(var(--f-accent) calc(var(--p, 0) * 1%), var(--f-track) 0);
   box-shadow: 0 18px 60px #0000001f;
 }
 #ring > div {
   width: 95%;
-  aspect-ratio: 1;
+  height: 95%;
   border-radius: 50%;
   background: var(--f-paper);
   display: flex;
@@ -574,6 +656,8 @@ body.focus #joy {
 }
 #big {
   font-size: min(11vw, 8vh);
+  font-size: min(11vw, 8dvh);
+  font-size: 17cqw;
   font-weight: 300;
   font-variant-numeric: tabular-nums;
   direction: ltr;
@@ -582,10 +666,12 @@ body.focus #joy {
 #sub {
   color: var(--f-muted);
   font-size: 13px;
+  font-size: clamp(8px, 5.2cqw, 13px);
 }
 #sleft {
   color: var(--f-muted);
   font-size: 13px;
+  font-size: clamp(8px, 5.2cqw, 13px);
   direction: ltr;
   min-height: 18px;
   font-variant-numeric: tabular-nums;
@@ -666,11 +752,17 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 /* ---------- panels (stats, leaderboard) ---------- */
 #panel {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: var(--app-w);
+  height: var(--app-h);
   z-index: 7;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: calc(var(--panel-pad) + env(safe-area-inset-top))
+    calc(var(--panel-pad) + env(safe-area-inset-right))
+    calc(var(--panel-pad) + env(safe-area-inset-bottom))
+    calc(var(--panel-pad) + env(safe-area-inset-left));
   background: #0000004d;
   backdrop-filter: blur(4px);
 }
@@ -679,7 +771,16 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 }
 .sheet {
   width: min(420px, 100%);
-  height: min(620px, calc(100dvh - 32px));
+  height: min(
+    620px,
+    calc(var(--app-h) - 2 * var(--panel-pad) - env(safe-area-inset-top) - env(
+            safe-area-inset-bottom
+          ))
+  );
+  max-height: calc(
+    var(--app-h) - 2 * var(--panel-pad) - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -689,6 +790,8 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
   background: #fbfbfdf5;
   box-shadow: 0 30px 80px #0004;
   animation: up 0.25s ease;
+  overflow: hidden;
+  touch-action: pan-y;
 }
 .sheet header {
   display: flex;
@@ -728,11 +831,14 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 }
 .body {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
   touch-action: pan-y;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .body > * {
   flex: none;
@@ -958,79 +1064,200 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
 }
 
 /* ---------- responsive / mobile ---------- */
-@media (max-width: 720px) {
-  #info {
-    top: calc(10px + env(safe-area-inset-top));
-    right: calc(10px + env(safe-area-inset-right));
-    max-width: calc(100vw - 100px);
+/* Phones, narrow tablets and short landscape screens: the top chrome becomes a stacked grid
+   (row 1: language + info pill, row 2: toolbar, row 3: announcement) so #info, #lang, #tools
+   and #announce can never overlap, whatever their text length or wrapped height. */
+@media (max-width: 820px), (max-height: 520px) and (max-width: 960px) {
+  #top-ui {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    position: fixed;
+    top: calc(8px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    z-index: 4;
+    pointer-events: none;
+  }
+  #top-ui > * {
+    pointer-events: auto;
+  }
+  #top-ui #lang {
+    position: static;
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    z-index: auto;
+    min-height: 40px;
+    padding: 4px 14px;
+    font-size: 12px;
+  }
+  #top-ui #info {
+    position: static;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    min-width: 0;
+    max-width: 100%;
     padding: 8px 12px;
     font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #lang {
-    top: calc(10px + env(safe-area-inset-top));
-    left: calc(10px + env(safe-area-inset-left));
-    min-height: 40px;
-    padding: 6px 14px;
-    font-size: 12px;
-  }
-  /* Full-width wrapping toolbar; two rows with 44px touch targets still clear #announce. */
-  #tools {
-    top: calc(58px + env(safe-area-inset-top));
-    left: calc(8px + env(safe-area-inset-left));
-    right: calc(8px + env(safe-area-inset-right));
+  #top-ui #tools {
+    position: static;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    left: auto;
+    right: auto;
+    top: auto;
+    flex-wrap: wrap;
     gap: 2px;
     padding: 4px;
-    flex-wrap: wrap;
     max-width: none;
+    overflow: visible;
   }
-  #tools button {
+  #top-ui #tools button {
     width: 40px;
     height: 40px;
     min-height: 40px;
     border-radius: 10px;
   }
-  #tools svg {
+  #top-ui #tools svg {
     width: 19px;
     height: 19px;
   }
-  #tools .sep {
+  #top-ui #tools .sep {
     display: none;
   }
-  #announce {
-    top: calc(166px + env(safe-area-inset-top));
-    right: calc(10px + env(safe-area-inset-right));
-    left: calc(10px + env(safe-area-inset-left));
+  #top-ui #announce {
+    position: static;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    left: auto;
+    right: auto;
+    top: auto;
     max-width: none;
+    min-width: 0;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    line-height: 1.65;
   }
-  #guide {
-    bottom: calc(204px + env(safe-area-inset-bottom));
-    max-width: calc(100vw - 20px);
-    padding: 8px 10px;
+  #top-ui #announce-x {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
   }
-  #guide-actions {
-    margin-inline-start: 0;
+
+  /* Bottom chrome stack: sits above the HUD (and, when they overlap horizontally, above the
+     joystick). Its box is bounded by the top chrome so extreme combinations scroll inside the
+     band rather than covering #tools/#announce. Offsets computed in app.js. */
+  #bottom-ui {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    position: fixed;
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    top: calc(var(--top-ui-bottom, 0px) + 8px);
+    bottom: var(--bottom-ui-bottom, calc(204px + env(safe-area-inset-bottom)));
+    z-index: 6;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    pointer-events: none;
   }
-  #toast {
-    bottom: calc(216px + env(safe-area-inset-bottom));
+  #bottom-ui::-webkit-scrollbar {
+    display: none;
+  }
+  #bottom-ui.can-scroll {
+    pointer-events: auto;
+  }
+  #bottom-ui > * {
+    flex: none;
+    pointer-events: auto;
+    touch-action: pan-y;
+    position: static;
+    top: auto;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    transform: none;
+    max-width: 100%;
+    animation: none;
+  }
+  #bottom-ui > :first-child {
+    margin-top: auto;
+  }
+  #bottom-ui > #toast {
+    width: max-content;
+    padding: 8px 14px;
     font-size: 13px;
+    opacity: 0;
+    transform: translateY(8px);
+    transition:
+      opacity 0.25s,
+      transform 0.25s;
+  }
+  #bottom-ui > #toast.show {
+    opacity: 1;
+    transform: none;
+  }
+  #bottom-ui > #guide {
+    width: max-content;
+    padding: 6px 8px;
+  }
+  #bottom-ui > #guide #guide-text {
+    min-width: 0;
+  }
+  #bottom-ui > #reacts {
+    padding: 6px;
+    animation: in 0.2s ease;
+  }
+  #bottom-ui > #reacts button {
+    width: 54px;
+    height: 54px;
+    font-size: 27px;
+  }
+  #bottom-ui > #back {
+    width: max-content;
+  }
+  #bottom-ui > #help {
+    padding: 8px 12px;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  #joy {
+    bottom: var(--hud-clear, calc(88px + env(safe-area-inset-bottom)));
   }
   #hud {
-    bottom: calc(14px + env(safe-area-inset-bottom));
+    bottom: calc(10px + env(safe-area-inset-bottom));
     gap: 4px;
     padding: 5px;
-    max-width: calc(100vw - 20px);
+    max-width: calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));
   }
   #hud button {
-    min-height: 40px;
+    min-height: 44px;
     padding: 7px 14px;
     font-size: 13px;
   }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --panel-pad: 10px;
+    --login-pad: 12px;
+  }
   #joy {
     left: calc(12px + env(safe-area-inset-left));
-    bottom: calc(88px + env(safe-area-inset-bottom));
     width: 104px;
     height: 104px;
   }
@@ -1038,50 +1265,46 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
     width: 46px;
     height: 46px;
   }
-  #reacts,
-  #back {
-    bottom: calc(204px + env(safe-area-inset-bottom));
-  }
   #focus {
     gap: 10px;
-    padding: calc(16px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
-      calc(16px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    padding-left: calc(16px + env(safe-area-inset-left));
+    padding-right: calc(16px + env(safe-area-inset-right));
   }
   #ring {
     width: min(74vw, 40vh);
+    width: min(74vw, 40dvh);
   }
   #modes button {
     padding: 4px 11px;
     font-size: 12px;
   }
   .sheet {
-    width: 100%;
-    height: calc(100dvh - 20px);
-    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px);
     padding: 18px;
     border-radius: 24px;
   }
-  #panel {
-    padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
-      calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
-  }
   .login-card {
-    padding: 30px 22px 26px;
+    padding: 28px 22px 24px;
     border-radius: 26px;
   }
+  #login-extra button {
+    padding-inline: 22px;
+  }
 }
+
 /* Phones/tablets: 44px minimum touch targets for every control. */
 @media (pointer: coarse) {
-  #tools button {
+  #tools button,
+  #top-ui #tools button {
     width: 44px;
     height: 44px;
     min-height: 44px;
   }
-  #tools svg {
+  #tools svg,
+  #top-ui #tools svg {
     width: 21px;
     height: 21px;
   }
-  #lang {
+  #top-ui #lang {
     min-height: 44px;
   }
   #hud button {
@@ -1091,7 +1314,8 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
     min-height: 40px;
     padding: 6px 14px;
   }
-  #announce-x {
+  #announce-x,
+  #top-ui #announce-x {
     width: 36px;
     height: 36px;
     min-height: 36px;
@@ -1100,51 +1324,126 @@ body.focus #hud button:is([data-a='wave'], [data-a='clap'], [data-a='cheer']) {
     min-height: 40px;
   }
 }
-@media (max-height: 520px) {
-  #ring {
-    width: min(46vw, 44vh);
+
+/* Short landscape phones: compact focus overlay, panels and login card to fit ~390px tall. */
+@media (max-height: 520px) and (max-width: 960px) {
+  #top-ui {
+    gap: 6px;
+    top: calc(6px + env(safe-area-inset-top));
+  }
+  #top-ui #announce {
+    max-height: 62px;
+    overflow-y: auto;
+    touch-action: pan-y;
+    padding: 5px 10px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  /* Start the bottom stack clear of the joystick so it can sit right above the HUD. */
+  #bottom-ui {
+    left: calc(128px + env(safe-area-inset-left));
   }
   #focus {
-    gap: 6px;
+    gap: 4px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-bottom: calc(72px + env(safe-area-inset-bottom));
   }
-  #modes button {
-    min-height: 28px;
+  #ring {
+    width: min(44vw, 32vh);
+    width: min(44vw, 32dvh);
   }
   #big {
-    font-size: min(8vw, 12vh);
+    font-size: 18cqw;
   }
-}
-/* Landscape phones: keep the toolbar in one scrollable row so the scene stays visible. */
-@media (max-height: 520px) and (max-width: 900px) {
-  #tools {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    right: auto;
-    max-width: calc(100vw - 16px);
-    scrollbar-width: none;
+  #state {
+    font-size: 12px;
   }
-  #tools::-webkit-scrollbar {
-    display: none;
+  #sinfo,
+  #sub,
+  #sleft,
+  #deskbooks {
+    font-size: 12px;
   }
-  #announce {
-    top: calc(116px + env(safe-area-inset-top));
+  #deskbooks {
+    padding: 3px 12px;
+  }
+  #modes button {
+    min-height: 32px;
+    padding: 4px 12px;
+  }
+  #peek {
+    min-height: 34px;
+    padding: 5px 16px;
   }
   #joy {
     width: 92px;
     height: 92px;
-    bottom: calc(72px + env(safe-area-inset-bottom));
   }
   #joy-knob {
     width: 42px;
     height: 42px;
   }
   #hud {
-    bottom: calc(10px + env(safe-area-inset-bottom));
+    bottom: calc(8px + env(safe-area-inset-bottom));
   }
-  #guide,
-  #toast,
-  #reacts,
-  #back {
-    bottom: calc(172px + env(safe-area-inset-bottom));
+  .login-card {
+    padding: 14px 22px 16px;
+    border-radius: 22px;
   }
+  .login-card .brand {
+    font-size: clamp(36px, 12vh, 60px);
+    font-size: clamp(36px, 12dvh, 60px);
+  }
+  #cta {
+    margin: 8px 0 2px;
+    font-size: 16px;
+  }
+  #login-sub {
+    margin: 0 0 8px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+  #g {
+    min-height: 40px;
+  }
+  #login-extra {
+    margin-top: 6px;
+  }
+  #login-extra button {
+    min-height: 36px;
+    padding: 5px 18px;
+  }
+  .sheet {
+    padding: 14px;
+    gap: 10px;
+    border-radius: 20px;
+  }
+  .sheet h2 {
+    font-size: 18px;
+  }
+  .hero strong {
+    font-size: 36px;
+  }
+  .day span {
+    height: 56px;
+  }
+}
+
+/* Before entering the library only the language switch stays visible, above the login card. */
+body:not(.entered) #top-ui {
+  display: contents;
+}
+body:not(.entered) #top-ui #lang {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  left: calc(14px + env(safe-area-inset-left));
+  z-index: 9;
+  min-height: 40px;
+  padding: 4px 14px;
+  background: #14261fb3;
+  color: #f6f1e6;
+  border-color: #ffffff35;
+}
+body:not(.entered) #top-ui #lang:hover {
+  background: #14261fe6;
 }

@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#d9c7a5');
-const cam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 200);
+const viewport = () => {
+  // visualViewport tracks iOS Safari's collapsing toolbars; innerWidth/Height is the fallback.
+  const vv = window.visualViewport;
+  const w = Math.max(1, Math.round((vv && vv.width) || innerWidth));
+  const h = Math.max(1, Math.round((vv && vv.height) || innerHeight));
+  return { w, h };
+};
+const cam = new THREE.PerspectiveCamera(70, viewport().w / viewport().h, 0.1, 200);
 cam.rotation.order = 'YXZ';
 const gl = new THREE.WebGLRenderer({ antialias: true });
 gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -11,13 +18,33 @@ gl.shadowMap.type = THREE.PCFSoftShadowMap;
 gl.shadowMap.autoUpdate = false;
 gl.shadowMap.needsUpdate = true;
 gl.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-gl.setSize(innerWidth, innerHeight);
 document.body.prepend(gl.domElement);
-onresize = () => {
-  cam.aspect = innerWidth / innerHeight;
+// Resize the drawing buffer, camera aspect and CSS viewport variables together, so the canvas
+// never stretches or leaves dead space when the mobile browser chrome shows/hides or rotates.
+let resizeRaf = 0;
+function resizeViewport() {
+  resizeRaf = 0;
+  const { w, h } = viewport();
+  const root = document.documentElement;
+  root.style.setProperty('--app-w', w + 'px');
+  root.style.setProperty('--app-h', h + 'px');
+  cam.aspect = w / h;
   cam.updateProjectionMatrix();
-  gl.setSize(innerWidth, innerHeight);
-};
+  gl.setSize(w, h, false);
+}
+function queueResize() {
+  if (!resizeRaf) resizeRaf = requestAnimationFrame(resizeViewport);
+}
+resizeViewport();
+addEventListener('resize', queueResize, { passive: true });
+addEventListener('orientationchange', () => {
+  queueResize();
+  setTimeout(resizeViewport, 350);
+});
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', queueResize, { passive: true });
+  visualViewport.addEventListener('scroll', queueResize, { passive: true });
+}
 scene.add(new THREE.HemisphereLight('#ffedcc', '#5e4a38', 2.1));
 const sun = new THREE.DirectionalLight('#ffe2b8', 1.2);
 sun.position.set(20, 30, 10);
@@ -597,4 +624,5 @@ export {
   groundY,
   free,
   blocked,
+  resizeViewport,
 };
