@@ -1,42 +1,120 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>Zzo</title>
-  <script src="https://accounts.google.com/gsi/client" async></script>
-  <link
-    href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap"
-    rel="stylesheet"
-  />
-  <link rel="stylesheet" href="/style.css" />
-  <div id="info"></div>
-  <button id="lang">English</button>
-  <div id="joy"></div>
-  <div id="tools"><button id="rb" aria-label="Reactions (R)">☺</button><button id="sb" aria-label="Stats"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V4M19 20v-11"/></svg></button><button id="tb" aria-label="Leaderboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v5M8 20h8"/></svg></button><button id="qb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/></svg></button></div>
-  <div id="panel" hidden></div>
-  <div id="hud"></div>
-  <div id="reacts" hidden><button>👋<kbd>1</kbd></button><button>👏<kbd>2</kbd></button><button>💪<kbd>3</kbd></button></div>
-  <div id="focus" hidden>
-    <div id="state"></div>
-    <div id="ring">
-      <div>
-        <div id="big"></div>
-        <div id="sub"></div>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#14261f" />
+    <title>Zzo — کتابخانهٔ سه‌بعدی</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314261f'/%3E%3Cpath d='M20 18h26L24 46h22' fill='none' stroke='%23e8c374' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <script src="https://accounts.google.com/gsi/client" async></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div id="info"></div>
+    <button id="lang" type="button">English</button>
+    <div id="announce" hidden>
+      <span id="announce-text"></span>
+      <button id="announce-x" type="button" aria-label="بستن">✕</button>
+    </div>
+    <div id="joy"></div>
+    <div id="tools">
+      <button id="rb" type="button" aria-label="Reactions (R)" title="Reactions (R)">☺</button>
+      <button id="sb" type="button" aria-label="Stats" title="Stats">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 20v-7M12 20V4M19 20v-11" />
+        </svg>
+      </button>
+      <button id="tb" type="button" aria-label="Leaderboard" title="Leaderboard">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v5M8 20h8" />
+        </svg>
+      </button>
+      <button id="fsb" type="button" class="wide" aria-pressed="false" aria-label="Find an empty seat">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M4 11h16v5H4zM6 16v4M18 16v4" />
+        </svg>
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <button class="snd" data-sound="rain" type="button" aria-pressed="false" aria-label="Rain sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M7 15a4 4 0 0 1 .5-7.97A5.5 5.5 0 0 1 18 8a3.5 3.5 0 0 1-.5 7zM8 18l-1 2.2M12 18l-1 2.2M16 18l-1 2.2" />
+        </svg>
+      </button>
+      <button class="snd" data-sound="fire" type="button" aria-pressed="false" aria-label="Fireplace sound">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3c1.4 3-1.2 4.4-1.2 6.8a3.2 3.2 0 0 0 6.4 0c0-.7-.2-1.4-.4-2 2 1.6 3.2 3.7 3.2 6A8 8 0 0 1 4 13.8C4 9 8 6 12 3z" />
+        </svg>
+      </button>
+      <button class="snd" data-sound="hum" type="button" aria-pressed="false" aria-label="Library hum">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 10v4h4l5 4V6l-5 4zM16.5 9a4.2 4.2 0 0 1 0 6M19.2 6.5a7.8 7.8 0 0 1 0 11" />
+        </svg>
+      </button>
+      <span class="sep" aria-hidden="true"></span>
+      <button id="qb" type="button" aria-label="Graphics quality" title="Graphics quality">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" />
+        </svg>
+      </button>
+    </div>
+    <div id="panel" hidden></div>
+    <div id="guide" hidden>
+      <span id="guide-arrow" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3l6 16-6-4-6 4z" /></svg>
+      </span>
+      <div id="guide-text"></div>
+      <div id="guide-actions">
+        <button id="guide-go" type="button"></button>
+        <button id="guide-x" type="button"></button>
       </div>
     </div>
-    <button id="peek"></button>
-  </div>
-  <button id="back" hidden></button>
-  <div id="login">
-    <h1>Zzo</h1>
-    <p id="cta"></p>
-    <div id="g"></div>
-  </div>
-  <script type="importmap">
-    {
-      "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" }
-    }
-  </script>
-  <script type="module" src="/app.js"></script>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <div id="hud"></div>
+    <div id="reacts" hidden>
+      <button type="button">👋<kbd>1</kbd></button>
+      <button type="button">👏<kbd>2</kbd></button>
+      <button type="button">💪<kbd>3</kbd></button>
+    </div>
+    <div id="focus" hidden>
+      <div id="state"></div>
+      <div id="modes" role="group">
+        <button data-mode="free" type="button"></button>
+        <button data-mode="25" type="button"></button>
+        <button data-mode="50" type="button"></button>
+      </div>
+      <div id="ring">
+        <div>
+          <div id="big"></div>
+          <div id="sub"></div>
+          <div id="sleft"></div>
+        </div>
+      </div>
+      <div id="sprog" hidden><i></i></div>
+      <div id="sinfo"></div>
+      <button id="peek" type="button"></button>
+    </div>
+    <button id="back" type="button" hidden></button>
+    <div id="login">
+      <div class="login-card">
+        <div class="brand">Zzo</div>
+        <p id="cta"></p>
+        <p id="login-sub"></p>
+        <div id="g"></div>
+        <div id="login-extra"></div>
+      </div>
+    </div>
+    <script type="importmap">
+      {
+        "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" }
+      }
+    </script>
+    <script type="module" src="/app.js"></script>
+  </body>
 </html>

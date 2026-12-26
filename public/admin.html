@@ -1,89 +1,1140 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1"
-  /><title>مدیریت Zzo</title>
-  <style>
-    body {
-      font-family: Tahoma, sans-serif;
-      max-width: 700px;
-      margin: auto;
-      padding: 16px;
-    }
-    li {
-      margin: 8px 0;
-    }
-    button {
-      margin-inline-start: 6px;
-    }
-  </style>
-  <h1>مدیریت کاربران</h1>
-  <input id="q" placeholder="جستجو" /><button id="log">گزارش اقدامات</button>
-  <p><button id="health">سلامت سیستم</button><button id="board">رتبه‌بندی و VIP</button></p>
-  <p>
-    <input id="desk" type="number" min="0" max="99" placeholder="شماره میز (۰ تا ۹۹)" /><button
-      id="dOff"
-    >
-      غیرفعال</button
-    ><button id="dOn">فعال</button>
-  </p>
-  <ul id="list"></ul>
-  <pre id="out" dir="ltr"></pre>
-  <script type="module">
-    const get = async (p) => {
-      const r = await fetch('/api/admin/' + p);
-      if (!r.ok) {
-        out.textContent = 'دسترسی ندارید. اول با حساب سازنده وارد شوید.';
-        throw 0;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>مدیریت Zzo</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314261f'/%3E%3Cpath d='M20 18h26L24 46h22' fill='none' stroke='%23e8c374' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --ink: #1d1d1f;
+        --muted: #6e6e73;
+        --paper: #fff;
+        --bg: #f4efe5;
+        --line: #00000014;
+        --pine: #14261f;
+        --gold: #c29a4b;
+        --gold-soft: #e8c374;
+        --ok: #1f7a4d;
+        --bad: #c5221f;
+        --shadow: 0 10px 34px #14261f14;
       }
-      return r.json();
-    };
-    const btn = (text, fn) => {
-      const b = document.createElement('button');
-      b.textContent = text;
-      b.onclick = fn;
-      return b;
-    };
-    async function load() {
-      list.replaceChildren(
-        ...(await get('users?q=' + encodeURIComponent(q.value))).map((u) => {
-          const li = document.createElement('li');
-          li.textContent = `${u.username} (${u.email}) ${u.account_status}`;
-          const next = u.account_status === 'active' ? 'suspended' : 'active';
-          li.append(
-            btn(next === 'active' ? 'بازگرداندن' : 'تعلیق', async () => {
-              await fetch('/api/admin/status', {
-                method: 'POST',
-                body: JSON.stringify({ id: u.id, status: next }),
-              });
-              load();
-            }),
-            btn(
-              'جلسه‌ها',
-              async () =>
-                (out.textContent = (await get('sessions?id=' + u.id))
-                  .map((s) => new Date(s.ended_at).toISOString() + '  ' + s.duration_seconds + 's')
-                  .join('\n')),
-            ),
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: Vazirmatn, -apple-system, BlinkMacSystemFont, Tahoma, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(90% 60% at 100% 0%, #e9dfc9 0%, transparent 60%),
+          radial-gradient(70% 50% at 0% 100%, #e3e9dc 0%, transparent 55%), var(--bg);
+        -webkit-font-smoothing: antialiased;
+      }
+      #app {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 22px 18px 60px;
+      }
+      header.top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .logo {
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+        display: grid;
+        place-items: center;
+        background: var(--pine);
+        color: var(--gold-soft);
+        font-weight: 800;
+        font-size: 24px;
+        box-shadow: var(--shadow);
+      }
+      header.top h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 800;
+      }
+      header.top small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      a.ghost,
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      a.ghost {
+        text-decoration: none;
+        padding: 9px 16px;
+        border-radius: 12px;
+        background: #ffffffcc;
+        border: 1px solid var(--line);
+        font-size: 13px;
+        box-shadow: 0 1px 2px #0000000a;
+      }
+      a.ghost:hover {
+        background: #fff;
+      }
+      nav.tabs {
+        display: flex;
+        gap: 4px;
+        padding: 5px;
+        border-radius: 16px;
+        background: #14261f0f;
+        overflow: auto;
+        margin-bottom: 18px;
+      }
+      nav.tabs button {
+        flex: 1 0 auto;
+        min-height: 40px;
+        padding: 8px 16px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 500;
+        white-space: nowrap;
+        transition:
+          background 0.15s,
+          color 0.15s;
+      }
+      nav.tabs button:hover {
+        color: var(--ink);
+        background: #ffffff80;
+      }
+      nav.tabs button.on {
+        background: var(--pine);
+        color: #f6f1e6;
+        font-weight: 700;
+        box-shadow: 0 4px 14px #14261f33;
+      }
+      .card {
+        background: #ffffffd9;
+        border: 1px solid #ffffffb3;
+        border-radius: 22px;
+        box-shadow: var(--shadow);
+        padding: 18px;
+        backdrop-filter: blur(10px);
+      }
+      .card + .card {
+        margin-top: 14px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .row.between {
+        justify-content: space-between;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 16px;
+        font-weight: 800;
+      }
+      h2 small {
+        font-weight: 400;
+        color: var(--muted);
+        font-size: 12px;
+        margin-inline-start: 6px;
+      }
+      input,
+      textarea {
+        font: inherit;
+        min-height: 42px;
+        padding: 8px 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--ink);
+        width: 100%;
+      }
+      textarea {
+        min-height: 84px;
+        resize: vertical;
+        line-height: 1.8;
+      }
+      input:focus,
+      textarea:focus {
+        outline: 2px solid var(--pine);
+        outline-offset: 1px;
+      }
+      button.primary,
+      button.mini {
+        border: 0;
+        border-radius: 11px;
+        transition:
+          background 0.15s,
+          transform 0.1s;
+      }
+      button.primary {
+        min-height: 42px;
+        padding: 8px 22px;
+        background: var(--pine);
+        color: #f6f1e6;
+        font-weight: 600;
+        font-size: 14px;
+      }
+      button.primary:hover {
+        background: #1e3a2f;
+      }
+      button.mini {
+        min-height: 32px;
+        padding: 4px 12px;
+        font-size: 12px;
+        background: #14261f0d;
+      }
+      button.mini:hover {
+        background: #14261f1c;
+      }
+      button.mini.danger {
+        color: var(--bad);
+        background: #c5221f12;
+      }
+      button.mini.ok {
+        color: var(--ok);
+        background: #1f7a4d14;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .grid {
+        display: grid;
+        gap: 10px;
+      }
+      .grid.stats {
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      }
+      .stat {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .stat small {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .stat b {
+        font-size: 22px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+      }
+      .stat b.small {
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.8;
+        word-break: break-word;
+      }
+      .user {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 12px 14px;
+      }
+      .user + .user {
+        margin-top: 8px;
+      }
+      .user-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      .user .who {
+        flex: 1;
+        min-width: 150px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .user .who strong {
+        font-size: 14px;
+      }
+      .user .who small {
+        color: var(--muted);
+        font-size: 12px;
+        direction: ltr;
+        text-align: right;
+        word-break: break-all;
+      }
+      .user .actions {
+        display: flex;
+        gap: 6px;
+      }
+      .chip {
+        padding: 3px 10px;
+        border-radius: 99px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .chip.ok {
+        background: #1f7a4d18;
+        color: var(--ok);
+      }
+      .chip.bad {
+        background: #c5221f18;
+        color: var(--bad);
+      }
+      .chip.amber {
+        background: #b7791f1c;
+        color: #8a5a12;
+      }
+      .chip.blue {
+        background: #2b6cb018;
+        color: #2b6cb0;
+      }
+      .chip.gray {
+        background: #00000010;
+        color: var(--muted);
+      }
+      .sess {
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px dashed var(--line);
+      }
+      .plain {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .plain li {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 2px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .plain li:last-child {
+        border: 0;
+      }
+      .plain li b {
+        flex: none;
+        min-width: 26px;
+        height: 26px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: #14261f0d;
+        font-size: 12px;
+      }
+      .plain li.top b {
+        background: var(--pine);
+        color: var(--gold-soft);
+      }
+      .plain li span {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .plain li time,
+      .plain li em {
+        font-style: normal;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        font-size: 12px;
+        flex: none;
+      }
+      .logs li {
+        flex-wrap: wrap;
+      }
+      .logs li .chip {
+        flex: none;
+        padding: 3px 10px;
+        height: auto;
+        min-width: 0;
+        border-radius: 99px;
+        background-clip: padding-box;
+      }
+      .logs li span {
+        flex: 1 1 120px;
+      }
+      .logs li time {
+        flex: 1;
+        text-align: left;
+        direction: ltr;
+      }
+      .desks {
+        display: grid;
+        grid-template-columns: repeat(10, minmax(0, 1fr));
+        gap: 5px;
+        direction: ltr;
+        margin-top: 10px;
+      }
+      .desk {
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fff;
+        min-height: 34px;
+        padding: 0;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        display: grid;
+        place-items: center;
+      }
+      .desk:hover {
+        border-color: var(--pine);
+      }
+      .desk.off {
+        background: #c5221f1a;
+        color: var(--bad);
+        border-color: #c5221f55;
+        text-decoration: line-through;
+      }
+      .desk.inactive {
+        background: repeating-linear-gradient(135deg, #00000008 0 4px, transparent 4px 8px);
+        color: #00000040;
+      }
+      .legend {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 10px;
+      }
+      .legend i {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 4px;
+        margin-inline-end: 5px;
+        vertical-align: -2px;
+        border: 1px solid var(--line);
+      }
+      .legend .sw-off {
+        background: #c5221f1a;
+      }
+      .legend .sw-inactive {
+        background: #00000010;
+      }
+      .form-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .field label {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .field small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .field.full {
+        grid-column: 1 / -1;
+      }
+      .counter {
+        align-self: flex-end;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .seg {
+        display: flex;
+        gap: 3px;
+        padding: 3px;
+        border-radius: 12px;
+        background: #14261f0f;
+        width: max-content;
+        max-width: 100%;
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        min-height: 32px;
+        padding: 4px 14px;
+        border-radius: 9px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .seg button.on {
+        background: #fff;
+        color: var(--ink);
+        font-weight: 700;
+        box-shadow: 0 1px 4px #0000001a;
+      }
+      .two-col {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .two-col .card + .card {
+        margin-top: 0;
+      }
+      .empty {
+        color: var(--muted);
+        font-size: 13px;
+        padding: 12px 4px;
+        text-align: center;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .gap-top {
+        margin-top: 14px;
+      }
+      #toast {
+        position: fixed;
+        bottom: 24px;
+        left: 50%;
+        transform: translate(-50%, 10px);
+        z-index: 20;
+        background: #14261ff2;
+        color: #f6f1e6;
+        padding: 10px 20px;
+        border-radius: 14px;
+        font-size: 13px;
+        box-shadow: 0 12px 40px #00000040;
+        opacity: 0;
+        transition:
+          opacity 0.2s,
+          transform 0.2s;
+        pointer-events: none;
+        max-width: 90vw;
+      }
+      #toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+      #gate {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: grid;
+        place-items: center;
+        padding: 20px;
+        background: #14261fe6;
+        backdrop-filter: blur(10px);
+        color: #f6f1e6;
+      }
+      #gate .card {
+        max-width: 400px;
+        text-align: center;
+        background: #ffffff14;
+        border-color: #ffffff2e;
+        color: #f6f1e6;
+      }
+      #gate a {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 10px 22px;
+        border-radius: 12px;
+        background: var(--gold-soft);
+        color: #14261f;
+        text-decoration: none;
+        font-weight: 700;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 720px) {
+        #app {
+          padding: 14px 12px 50px;
+        }
+        .two-col,
+        .form-grid {
+          grid-template-columns: 1fr;
+        }
+        nav.tabs button {
+          padding: 8px 12px;
+          font-size: 13px;
+        }
+        .card {
+          padding: 14px;
+          border-radius: 18px;
+        }
+        .desks {
+          gap: 4px;
+        }
+        .desk {
+          min-height: 30px;
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <header class="top">
+        <div class="brand">
+          <span class="logo">Z</span>
+          <div>
+            <h1>پنل مدیریت Zzo</h1>
+            <small id="who">در حال بررسی دسترسی…</small>
+          </div>
+        </div>
+        <a class="ghost" href="/">بازگشت به کتابخانه</a>
+      </header>
+      <nav class="tabs" id="tabs">
+        <button type="button" data-tab="users" class="on">کاربران</button>
+        <button type="button" data-tab="health">سلامت زنده</button>
+        <button type="button" data-tab="settings">تنظیمات کتابخانه</button>
+        <button type="button" data-tab="board">رتبه‌بندی و VIP</button>
+        <button type="button" data-tab="logs">لاگ سرور</button>
+      </nav>
+      <main>
+        <section id="tab-users" class="tab">
+          <div class="card">
+            <div class="row between">
+              <h2>کاربران <small id="users-count"></small></h2>
+              <button class="mini" id="users-refresh" type="button">بروزرسانی</button>
+            </div>
+            <input id="q" type="search" placeholder="جستجو بر اساس نام یا ایمیل…" autocomplete="off" />
+            <div id="users-list" class="gap-top"></div>
+          </div>
+        </section>
+
+        <section id="tab-health" class="tab" hidden>
+          <div class="card">
+            <div class="row between">
+              <h2>سلامت زنده کتابخانه</h2>
+              <button class="mini" id="health-refresh" type="button">بروزرسانی</button>
+            </div>
+            <div id="health-cards" class="grid stats"></div>
+            <p class="muted gap-top" id="health-note"></p>
+          </div>
+        </section>
+
+        <section id="tab-settings" class="tab" hidden>
+          <div class="card">
+            <h2>تنظیمات عمومی کتابخانه</h2>
+            <form id="settings-form" autocomplete="off">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="s-desks">تعداد میزهای فعال (۱ تا ۱۰۰)</label>
+                  <input id="s-desks" type="number" min="1" max="100" step="1" required />
+                  <small>میزهای با شمارهٔ بزرگ‌تر از این عدد غیرفعال می‌شوند.</small>
+                </div>
+                <div class="field">
+                  <label for="s-cap">حداکثر ظرفیت نفرات (۱ تا ۲۰۰۰)</label>
+                  <input id="s-cap" type="number" min="1" max="2000" step="1" required />
+                  <small>بیش از این تعداد نفر نمی‌توانند روی صندلی بنشینند.</small>
+                </div>
+                <div class="field full">
+                  <label for="s-ann">اطلاعیهٔ کتابخانه (اختیاری، حداکثر ۲۸۰ نویسه)</label>
+                  <textarea id="s-ann" maxlength="280" placeholder="مثلاً: امشب ساعت ۲۲ تعمیرات است…"></textarea>
+                  <span class="counter" id="s-ann-count">۰ / ۲۸۰</span>
+                </div>
+              </div>
+              <div class="row gap-top">
+                <button class="primary" type="submit">ذخیرهٔ تنظیمات</button>
+                <span class="muted" id="settings-note"></span>
+              </div>
+            </form>
+          </div>
+          <div class="card">
+            <h2>مدیریت میزها <small>برای غیرفعال/فعال کردن هر میز کلیک کن</small></h2>
+            <div id="desks" class="desks"></div>
+            <div class="legend">
+              <span><i></i>فعال</span>
+              <span><i class="sw-off"></i>غیرفعال</span>
+              <span><i class="sw-inactive"></i>خارج از بازهٔ میزهای فعال</span>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-board" class="tab" hidden>
+          <div class="row between" style="margin-bottom: 12px">
+            <span class="muted">رتبه‌بندی ماه جاری و صندلی‌های VIP امروز</span>
+            <button class="mini" id="board-refresh" type="button">بروزرسانی</button>
+          </div>
+          <div class="two-col">
+            <div class="card">
+              <h2>رتبه‌بندی ماه <small>۲۰ نفر اول</small></h2>
+              <ol id="rank-list" class="plain"></ol>
+            </div>
+            <div class="card">
+              <h2>صندلی‌های VIP امروز</h2>
+              <ol id="vip-list" class="plain"></ol>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-logs" class="tab" hidden>
+          <div class="card">
+            <div class="row between">
+              <h2>خلاصهٔ سرور</h2>
+              <button class="mini" id="logs-refresh" type="button">بروزرسانی</button>
+            </div>
+            <div id="logs-summary" class="grid stats"></div>
+          </div>
+          <div class="card">
+            <div class="row between">
+              <div class="seg" id="log-seg">
+                <button type="button" data-filter="events" class="on">رویدادهای جلسه</button>
+                <button type="button" data-filter="audits">اقدامات مدیر</button>
+              </div>
+              <span class="muted" id="logs-count"></span>
+            </div>
+            <ol id="logs-list" class="plain logs gap-top"></ol>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="gate" hidden>
+      <div class="card">
+        <h2>دسترسی ندارید</h2>
+        <p>برای مشاهدهٔ پنل مدیریت باید با حساب سازنده (ADMIN_EMAIL) وارد شوید.</p>
+        <a href="/">ورود از صفحهٔ اصلی</a>
+      </div>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+
+    <script type="module">
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, cls, ...kids) => {
+        const e = document.createElement(tag);
+        if (cls) e.className = cls;
+        e.append(...kids.filter((k) => k !== undefined && k !== null && k !== false));
+        return e;
+      };
+      const num = (n) => Number(n || 0).toLocaleString('fa-IR');
+      const hm = (s) => `${Math.floor((s || 0) / 3600)}:${String(Math.floor((s || 0) / 60) % 60).padStart(2, '0')}`;
+      const faTime = (ms) => {
+        try {
+          return new Intl.DateTimeFormat('fa-IR', { dateStyle: 'short', timeStyle: 'medium' }).format(new Date(ms));
+        } catch {
+          return String(ms || '');
+        }
+      };
+      const listNum = (arr) => (arr && arr.length ? arr.map((d) => num(d)).join('، ') : 'هیچ');
+      let gateShown = false;
+      function showGate() {
+        if (gateShown) return;
+        gateShown = true;
+        $('gate').hidden = false;
+        $('app').style.display = 'none';
+      }
+      async function api(path, opts) {
+        let r;
+        try {
+          r = await fetch('/api/admin/' + path, opts);
+        } catch {
+          toast('ارتباط با سرور برقرار نشد');
+          throw new Error('network');
+        }
+        if (r.status === 401 || r.status === 403) {
+          showGate();
+          throw new Error('forbidden');
+        }
+        if (r.status === 429) {
+          const retry = r.headers.get('Retry-After') || '?';
+          toast(`درخواست‌ها زیاد شد؛ ${retry} ثانیه صبر کن`);
+          throw new Error('rate');
+        }
+        return r;
+      }
+      const post = (path, body) =>
+        api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      let toastTimer;
+      function toast(msg) {
+        const t = $('toast');
+        t.textContent = msg;
+        t.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+      }
+
+      const state = {
+        tab: 'users',
+        q: '',
+        health: null,
+        settings: null,
+        off: [],
+        logs: null,
+        logFilter: 'events',
+      };
+      const loaders = {
+        users: loadUsers,
+        health: loadHealth,
+        settings: loadSettings,
+        board: loadBoard,
+        logs: loadLogs,
+      };
+      function showTab(name) {
+        state.tab = name;
+        for (const b of $('tabs').children) b.classList.toggle('on', b.dataset.tab === name);
+        for (const sec of document.querySelectorAll('.tab')) sec.hidden = sec.id !== 'tab-' + name;
+        Promise.resolve()
+          .then(() => loaders[name]())
+          .catch(() => {});
+      }
+      for (const b of $('tabs').children) b.onclick = () => showTab(b.dataset.tab);
+
+      // ---------- users ----------
+      let qTimer;
+      $('q').oninput = () => {
+        state.q = $('q').value.trim();
+        clearTimeout(qTimer);
+        qTimer = setTimeout(() => loadUsers().catch(() => {}), 250);
+      };
+      $('users-refresh').onclick = () => loadUsers().catch(() => {});
+      async function loadUsers() {
+        const r = await api('users?q=' + encodeURIComponent(state.q));
+        if (!r.ok) return;
+        const list = await r.json();
+        $('users-count').textContent = `${num(list.length)} کاربر`;
+        const box = $('users-list');
+        if (!list.length) {
+          box.replaceChildren(el('p', 'empty', 'کاربری پیدا نشد.'));
+          return;
+        }
+        box.replaceChildren(...list.map(userCard));
+      }
+      function userCard(u) {
+        const active = u.account_status === 'active';
+        const statusLabel = active ? 'فعال' : u.account_status === 'suspended' ? 'تعلیق‌شده' : u.account_status;
+        const chip = el('span', 'chip ' + (active ? 'ok' : 'bad'), statusLabel);
+        const act = el('button', 'mini ' + (active ? 'danger' : 'ok'), active ? 'تعلیق' : 'بازگرداندن');
+        act.type = 'button';
+        act.onclick = async () => {
+          if (active && !act.dataset.armed) {
+            act.dataset.armed = '1';
+            act.textContent = 'تأیید تعلیق';
+            return;
+          }
+          try {
+            const r = await post('status', { id: u.id, status: active ? 'suspended' : 'active' });
+            if (r.ok) {
+              toast(active ? 'کاربر تعلیق شد' : 'کاربر فعال شد');
+              await loadUsers();
+            } else toast('تغییر وضعیت ناموفق بود');
+          } catch {}
+        };
+        const sess = el('button', 'mini', 'جلسه‌ها');
+        sess.type = 'button';
+        const details = el('div', 'sess');
+        details.hidden = true;
+        sess.onclick = async () => {
+          if (!details.hidden) {
+            details.hidden = true;
+            return;
+          }
+          details.hidden = false;
+          details.replaceChildren(el('small', 'muted', 'در حال بارگذاری…'));
+          try {
+            const r = await api('sessions?id=' + encodeURIComponent(u.id));
+            if (!r.ok) return;
+            const rows = await r.json();
+            details.replaceChildren(
+              rows.length
+                ? el(
+                    'ul',
+                    'plain',
+                    ...rows.map((s) =>
+                      el('li', '', el('span', '', faTime(s.ended_at)), el('em', '', hm(s.duration_seconds) + ' ساعت')),
+                    ),
+                  )
+                : el('small', 'muted', 'جلسه‌ای ثبت نشده.'),
+            );
+          } catch {}
+        };
+        return el(
+          'div',
+          'user',
+          el(
+            'div',
+            'user-head',
+            el('div', 'who', el('strong', '', u.username || '—'), el('small', '', u.email || 'بدون ایمیل')),
+            chip,
+            el('div', 'actions', sess, act),
+          ),
+          details,
+        );
+      }
+
+      // ---------- health ----------
+      $('health-refresh').onclick = () => loadHealth().catch(() => {});
+      async function loadHealth() {
+        let h;
+        try {
+          const r = await api('health');
+          if (!r.ok) return;
+          h = await r.json();
+        } catch {
+          return;
+        }
+        state.health = h;
+        state.off = Array.isArray(h.disabledDesks) ? h.disabledDesks : [];
+        renderHealth();
+        renderDesks();
+      }
+      function statCard(label, value, small) {
+        return el('div', 'stat', el('small', '', label), el('b', small ? 'small' : '', value));
+      }
+      function renderHealth() {
+        const h = state.health;
+        if (!h) return;
+        $('health-cards').replaceChildren(
+          statCard('اتصال‌های زنده', num(h.connections)),
+          statCard('نشسته روی صندلی', num(h.seated)),
+          statCard('ظرفیت کل', num(h.maxCapacity)),
+          statCard('میزهای فعال', num(h.activeDesks)),
+          statCard('میزهای غیرفعال', listNum(h.disabledDesks), true),
+        );
+        $('health-note').textContent = h.announcement
+          ? 'اطلاعیهٔ فعال: ' + h.announcement
+          : 'اطلاعیه‌ای تنظیم نشده است.';
+      }
+
+      // ---------- settings + desks ----------
+      $('s-ann').oninput = () => {
+        $('s-ann-count').textContent = `${num($('s-ann').value.length)} / ۲۸۰`;
+      };
+      async function loadSettings() {
+        try {
+          const [rs] = await Promise.all([api('settings'), loadHealth()]);
+          if (!rs.ok) return;
+          state.settings = await rs.json();
+        } catch {
+          return;
+        }
+        const s = state.settings;
+        $('s-desks').value = s.activeDesks;
+        $('s-cap').value = s.maxCapacity;
+        $('s-ann').value = s.announcement || '';
+        $('s-ann-count').textContent = `${num(($('s-ann').value || '').length)} / ۲۸۰`;
+        $('settings-note').textContent = '';
+        renderDesks();
+      }
+      const errors = {
+        activeDesks: 'تعداد میزهای فعال باید عددی صحیح بین ۱ تا ۱۰۰ باشد.',
+        maxCapacity: 'ظرفیت باید عددی صحیح بین ۱ تا ۲۰۰۰ باشد.',
+        announcement: 'طول اطلاعیه نباید بیشتر از ۲۸۰ نویسه باشد.',
+        body: 'ورودی نامعتبر است.',
+      };
+      $('settings-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const body = {
+          activeDesks: Number($('s-desks').value),
+          maxCapacity: Number($('s-cap').value),
+          announcement: $('s-ann').value,
+        };
+        try {
+          const r = await post('settings', body);
+          if (r.ok) {
+            const d = await r.json();
+            state.settings = d.settings;
+            $('settings-note').textContent = 'ذخیره شد ✓';
+            toast('تنظیمات کتابخانه ذخیره شد');
+            loadHealth().catch(() => {});
+          } else {
+            const d = await r.json().catch(() => ({}));
+            const msg = errors[d.error] || 'ذخیره ناموفق بود';
+            $('settings-note').textContent = msg;
+            toast(msg);
+          }
+        } catch {}
+      };
+      function renderDesks() {
+        const box = $('desks');
+        if (!box) return;
+        const activeDesks = Number.isInteger(state.health?.activeDesks)
+          ? state.health.activeDesks
+          : Number(state.settings?.activeDesks ?? 100);
+        const cards = [];
+        for (let d = 0; d < 100; d++) {
+          const inactive = d >= activeDesks;
+          const off = state.off.includes(d);
+          const b = el('button', 'desk' + (inactive ? ' inactive' : off ? ' off' : ''), String(d));
+          b.type = 'button';
+          b.title = inactive ? `میز ${d} خارج از بازهٔ میزهای فعال` : off ? `میز ${d} غیرفعال است — برای فعال‌سازی کلیک کن` : `میز ${d} فعال است — برای غیرفعال‌سازی کلیک کن`;
+          b.onclick = async () => {
+            if (inactive) return toast('این میز خارج از بازهٔ میزهای فعال است');
+            try {
+              const r = await post('desk', { desk: d, off: !off });
+              if (r.ok) {
+                toast(off ? `میز ${d} فعال شد` : `میز ${d} غیرفعال شد`);
+                await loadHealth();
+              } else toast('تغییر وضعیت میز ناموفق بود');
+            } catch {}
+          };
+          cards.push(b);
+        }
+        box.replaceChildren(...cards);
+      }
+
+      // ---------- board ----------
+      $('board-refresh').onclick = () => loadBoard().catch(() => {});
+      async function loadBoard() {
+        let d;
+        try {
+          const r = await api('board');
+          if (!r.ok) return;
+          d = await r.json();
+        } catch {
+          return;
+        }
+        const rank = d.ranking || [];
+        $('rank-list').replaceChildren(
+          ...(rank.length
+            ? rank.map((r, i) =>
+                el(
+                  'li',
+                  i < 3 ? 'top' : '',
+                  el('b', '', num(i + 1)),
+                  el('span', '', r.username || String(r.id || '').slice(0, 8)),
+                  el('time', '', hm(r.total)),
+                ),
+              )
+            : [el('li', '', el('span', 'muted', 'هنوز مطالعه‌ای ثبت نشده.'))]),
+        );
+        const vip = d.vip || [];
+        $('vip-list').replaceChildren(
+          ...(vip.length
+            ? vip.map((v) =>
+                el(
+                  'li',
+                  '',
+                  el('b', '', num(v.seat_number)),
+                  el('span', '', v.username || String(v.user_id || '').slice(0, 8)),
+                  el('em', '', 'صندلی VIP ' + num(v.seat_number)),
+                ),
+              )
+            : [el('li', '', el('span', 'muted', 'برای امروز صندلی VIP تعیین نشده.'))]),
+        );
+      }
+
+      // ---------- logs ----------
+      $('logs-refresh').onclick = () => loadLogs().catch(() => {});
+      for (const b of $('log-seg').children)
+        b.onclick = () => {
+          state.logFilter = b.dataset.filter;
+          for (const x of $('log-seg').children) x.classList.toggle('on', x === b);
+          renderLogs();
+        };
+      const EVENTS = {
+        SESSION_STARTED: ['شروع مطالعه', 'ok'],
+        SESSION_PAUSED: ['توقف موقت', 'amber'],
+        SESSION_RESUMED: ['ادامهٔ مطالعه', 'blue'],
+        SESSION_STOPPED: ['پایان مطالعه', 'gray'],
+        SESSION_AUTO_STOPPED: ['پایان خودکار', 'amber'],
+        USER_DISCONNECTED: ['قطع اتصال', 'gray'],
+        USER_RECONNECTED: ['اتصال دوباره', 'blue'],
+      };
+      async function loadLogs() {
+        let d;
+        try {
+          const r = await api('logs?limit=80');
+          if (!r.ok) return;
+          d = await r.json();
+        } catch {
+          return;
+        }
+        state.logs = d;
+        renderLogs();
+      }
+      function renderLogs() {
+        const d = state.logs;
+        if (!d) return;
+        const s = d.summary || {};
+        $('logs-summary').replaceChildren(
+          statCard('کل کاربران', num(s.users)),
+          statCard('کل جلسه‌ها', num(s.sessions)),
+          statCard('مجموع مطالعه', hm(s.seconds) + ' ساعت'),
+          statCard('رویدادهای ثبت‌شده', num(s.events)),
+        );
+        const box = $('logs-list');
+        if (state.logFilter === 'events') {
+          const rows = d.events || [];
+          $('logs-count').textContent = `${num(rows.length)} رویداد اخیر`;
+          box.replaceChildren(
+            ...(rows.length
+              ? rows.map((e) => {
+                  const [label, cls] = EVENTS[e.event_type] || [e.event_type, 'gray'];
+                  return el(
+                    'li',
+                    '',
+                    el('span', 'chip ' + cls, label),
+                    el('span', '', e.username || String(e.user_id || '').slice(0, 8)),
+                    el('em', '', String(e.session_id || '').slice(0, 8)),
+                    el('time', '', faTime(e.server_timestamp)),
+                  );
+                })
+              : [el('li', '', el('span', 'muted', 'رویدادی ثبت نشده است.'))]),
           );
-          return li;
-        }),
-      );
-    }
-    for (const b of [health, board])
-      b.onclick = async () => (out.textContent = JSON.stringify(await get(b.id), null, 1));
-    const setDesk = async (off) => {
-      const r = await fetch('/api/admin/desk', {
-        method: 'POST',
-        body: JSON.stringify({ desk: desk.valueAsNumber, off }),
-      });
-      out.textContent = r.ok ? 'انجام شد' : 'خطا';
-    };
-    dOff.onclick = () => setDesk(true);
-    dOn.onclick = () => setDesk(false);
-    q.oninput = load;
-    log.onclick = async () => (out.textContent = JSON.stringify(await get('audit'), null, 1));
-    load();
-  </script>
+        } else {
+          const rows = d.audits || [];
+          $('logs-count').textContent = `${num(rows.length)} اقدام اخیر`;
+          box.replaceChildren(
+            ...(rows.length
+              ? rows.map((a) =>
+                  el(
+                    'li',
+                    '',
+                    el('span', 'chip blue', 'مدیر'),
+                    el('span', '', a.admin_username || String(a.admin_user_id || '').slice(0, 8)),
+                    el('span', '', a.action + (a.target_username ? ' → ' + a.target_username : '')),
+                    el('time', '', faTime(a.created_at)),
+                  ),
+                )
+              : [el('li', '', el('span', 'muted', 'اقدامی ثبت نشده است.'))]),
+          );
+        }
+      }
+
+      async function loadWho() {
+        try {
+          const r = await fetch('/api/me');
+          if (r.ok) {
+            const me = await r.json();
+            $('who').textContent = `وارد شده با ${me.username || '—'}${me.email ? ' (' + me.email + ')' : ''}`;
+          } else {
+            $('who').textContent = 'دسترسی مدیریتی لازم است';
+          }
+        } catch {
+          $('who').textContent = '';
+        }
+      }
+
+      setInterval(() => {
+        if (document.hidden) return;
+        if (state.tab === 'health') loadHealth().catch(() => {});
+        else if (state.tab === 'logs') loadLogs().catch(() => {});
+      }, 15000);
+
+      loadWho();
+      showTab('users');
+    </script>
+  </body>
 </html>

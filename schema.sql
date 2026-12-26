@@ -8,5 +8,8 @@ CREATE TABLE IF NOT EXISTS profiles(user_id TEXT PRIMARY KEY REFERENCES users(id
 CREATE TABLE IF NOT EXISTS user_achievements(user_id TEXT NOT NULL REFERENCES users(id),type TEXT NOT NULL,earned_at INTEGER NOT NULL,PRIMARY KEY(user_id,type));
 CREATE TABLE IF NOT EXISTS admin_audit_logs(id INTEGER PRIMARY KEY,admin_user_id TEXT NOT NULL,action TEXT NOT NULL,target_user_id TEXT,created_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS study_session_events(id INTEGER PRIMARY KEY,session_id TEXT NOT NULL,user_id TEXT NOT NULL REFERENCES users(id),event_type TEXT NOT NULL,server_timestamp INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS i_events_time ON study_session_events(server_timestamp);
 CREATE TABLE IF NOT EXISTS user_pictures(user_id TEXT PRIMARY KEY REFERENCES users(id),url TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS i_end ON study_sessions(ended_at);
+CREATE TABLE IF NOT EXISTS library_settings(id INTEGER PRIMARY KEY CHECK(id=1),active_desks INTEGER NOT NULL DEFAULT 100 CHECK(active_desks BETWEEN 1 AND 100),max_capacity INTEGER NOT NULL DEFAULT 300 CHECK(max_capacity BETWEEN 1 AND 2000),announcement TEXT NOT NULL DEFAULT '',updated_at INTEGER NOT NULL DEFAULT 0);
+INSERT OR IGNORE INTO library_settings(id,active_desks,max_capacity,announcement,updated_at) VALUES(1,100,300,'',0);

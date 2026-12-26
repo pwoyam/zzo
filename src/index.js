@@ -1,8 +1,26 @@
 import { DurableObject } from 'cloudflare:workers';
 import { boards, stats, assignVip, vipOf } from './stats.js';
 import { admin } from './admin.js';
+import { createRateLimiter, clientIp, RATE_RULES } from './rate-limit.js';
+import { getSettings } from './settings.js';
+import { elapsedMs, seatAllowed, nextSession, sessionRecord } from './session.js';
+
 const json = (d, status = 200, h = {}) => Response.json(d, { status, headers: h });
 const cookie = (r) => (r.headers.get('Cookie') || '').match(/(?:^|; )zzo=([\w-]+)/)?.[1];
+// Only mark the auth cookie Secure when served over HTTPS so http://localhost:8787 works.
+const secureAttr = (protocol) => (protocol === 'https:' ? '; Secure' : '');
+const limiter = createRateLimiter();
+const limited = (key, rule) => {
+  const r = limiter.hit(key, rule.limit, rule.windowMs);
+  return r.ok
+    ? null
+    : json({ error: 'rate_limited', retryAfter: r.retryAfter }, 429, {
+        'Retry-After': String(r.retryAfter),
+        'Cache-Control': 'no-store',
+      });
+};
+const WRITE_PATHS = new Set(['/api/profile', '/api/goal', '/api/deactivate']);
+
 const userOf = (r, env) =>
   env.DB.prepare(
     "SELECT u.id,u.username,u.email,p.avatar,p.country FROM auth_sessions s JOIN users u ON u.id=s.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE s.token=? AND s.expires_at>? AND u.account_status='active'",
@@ -23,9 +41,19 @@ export default {
     )
       return json({ error: 'origin' }, 403);
     const guestOk = env.ALLOW_GUEST === 'true' || ['localhost', '127.0.0.1'].includes(url.hostname);
-    if (url.pathname === '/api/config')
-      return json({ clientId: env.GOOGLE_CLIENT_ID, guest: guestOk });
+    if (url.pathname === '/api/config') {
+      const s = await getSettings(env);
+      return json({
+        clientId: env.GOOGLE_CLIENT_ID,
+        guest: guestOk,
+        activeDesks: s.activeDesks,
+        maxCapacity: s.maxCapacity,
+        announcement: s.announcement,
+      });
+    }
     if (url.pathname === '/api/guest' && req.method === 'POST') {
+      const rl = limited('auth:' + clientIp(req), RATE_RULES.auth);
+      if (rl) return rl;
       if (!guestOk) return json({ error: 'forbidden' }, 403);
       const id = crypto.randomUUID(),
         t = crypto.randomUUID(),
@@ -40,11 +68,19 @@ export default {
         env.DB.prepare('INSERT INTO auth_sessions VALUES(?,?,?)').bind(t, id, now + 864e5),
       ]);
       return json({ ok: true }, 200, {
-        'Set-Cookie': `zzo=${t}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400`,
+        'Set-Cookie': `zzo=${t}; Path=/; HttpOnly${secureAttr(url.protocol)}; SameSite=Lax; Max-Age=86400`,
       });
     }
     if (url.pathname === '/api/login' && req.method === 'POST') {
-      const { credential } = await req.json();
+      const rl = limited('auth:' + clientIp(req), RATE_RULES.auth);
+      if (rl) return rl;
+      let credential;
+      try {
+        credential = (await req.json()).credential;
+      } catch {
+        return json({ error: 'body' }, 400);
+      }
+      if (!credential) return json({ error: 'token' }, 401);
       const r = await fetch(
         'https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(credential),
       );
@@ -80,16 +116,30 @@ export default {
         .bind(t, u.id, Date.now() + 7 * 864e5)
         .run();
       return json({ ok: true }, 200, {
-        'Set-Cookie': `zzo=${t}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=604800`,
+        'Set-Cookie': `zzo=${t}; Path=/; HttpOnly${secureAttr(url.protocol)}; SameSite=Lax; Max-Age=604800`,
       });
     }
     const user = await userOf(req, env);
     if (!user) return json({ error: 'auth' }, 401);
     const isAdmin = user.email === env.ADMIN_EMAIL;
-    if (url.pathname.startsWith('/api/admin/'))
-      return isAdmin ? admin(req, env, user, url) : json({ error: 'forbidden' }, 403);
+    if (url.pathname.startsWith('/api/admin/')) {
+      if (!isAdmin) return json({ error: 'forbidden' }, 403);
+      const rl = limited('admin:' + user.id, RATE_RULES.admin);
+      if (rl) return rl;
+      return admin(req, env, user, url);
+    }
+    if (WRITE_PATHS.has(url.pathname) && req.method === 'POST') {
+      const rl = limited('write:' + user.id, RATE_RULES.write);
+      if (rl) return rl;
+    }
     if (url.pathname === '/api/profile' && req.method === 'POST') {
-      const { avatar, country } = await req.json();
+      let body;
+      try {
+        body = await req.json();
+      } catch {
+        return json({ error: 'body' }, 400);
+      }
+      const { avatar, country } = body;
       if (!['male', 'female'].includes(avatar)) return json({ error: 'avatar' }, 400);
       await env.DB.prepare('INSERT OR REPLACE INTO profiles VALUES(?,?,?)')
         .bind(user.id, avatar, String(country || '').slice(0, 56))
@@ -118,7 +168,12 @@ export default {
     if (url.pathname === '/api/leaderboard') return json(await boards(env));
     if (url.pathname === '/api/stats') return json(await stats(env, user.id));
     if (url.pathname === '/api/goal' && req.method === 'POST') {
-      const { hours } = await req.json();
+      let hours;
+      try {
+        hours = (await req.json()).hours;
+      } catch {
+        return json({ error: 'body' }, 400);
+      }
       if (!(hours > 0 && hours <= 24)) return json({ error: 'goal' }, 400);
       await env.DB.prepare('INSERT OR REPLACE INTO user_goals VALUES(?,?)')
         .bind(user.id, Math.round(hours * 3600))
@@ -138,8 +193,25 @@ export default {
   },
 };
 
-const elapsed = (u, now) => u.acc + (u.since ? now - u.since : 0);
 export class Room extends DurableObject {
+  // Pull library_settings from D1 into DO storage when they changed.
+  async syncConfig() {
+    const s = await getSettings(this.env);
+    const prev = await this.ctx.storage.get('cfg');
+    if (
+      !prev ||
+      prev.activeDesks !== s.activeDesks ||
+      prev.maxCapacity !== s.maxCapacity ||
+      (prev.announcement || '') !== s.announcement
+    ) {
+      await this.ctx.storage.put('cfg', {
+        activeDesks: s.activeDesks,
+        maxCapacity: s.maxCapacity,
+        announcement: s.announcement,
+      });
+    }
+    return s;
+  }
   async fetch(req) {
     const id = req.headers.get('x-uid'),
       name = decodeURIComponent(req.headers.get('x-name'));
@@ -157,6 +229,7 @@ export class Room extends DurableObject {
       r: 0,
     });
     await this.ctx.blockConcurrencyWhile(async () => {
+      await this.syncConfig().catch(() => {});
       const u = await this.ctx.storage.get('u:' + id);
       if (u?.lost) {
         if (Date.now() - u.lost > 12e4) await this.finish(id, u);
@@ -205,42 +278,38 @@ export class Room extends DurableObject {
       const key = 'u:' + a.id;
       let u = await this.ctx.storage.get(key);
       if (m.t === 'sit' && !u) {
-        const [, d, s] = /^(\d{1,2}):([0-5])$/.exec(m.seat) || [];
-        const v = /^v:([0-4])$/.exec(m.seat);
-        if (d !== undefined && ((await this.ctx.storage.get('off')) || []).includes(+d)) return;
-        if (
-          m.seat === 'c:0'
-            ? !a.admin
-            : v
-              ? a.vip !== +v[1] + 1
-              : d === undefined || +s >= [2, 4, 6][d % 3]
-        )
-          return;
         const all = await this.ctx.storage.list({ prefix: 'u:' });
-        if ([...all.values()].some((x) => x.seat === m.seat)) return;
+        const cfg = (await this.ctx.storage.get('cfg')) || {
+          activeDesks: 100,
+          maxCapacity: 300,
+          announcement: '',
+        };
+        const allowed = seatAllowed(m.seat, {
+          isAdmin: a.admin,
+          vip: a.vip,
+          off: (await this.ctx.storage.get('off')) || [],
+          activeDesks: cfg.activeDesks ?? 100,
+          maxCapacity: cfg.maxCapacity ?? 300,
+          seated: all.size,
+          taken: [...all.values()].map((x) => x.seat),
+        });
+        if (!allowed) return;
         u = { seat: m.seat, st: 'sitting', acc: 0, since: 0 };
       } else if (!u) return;
-      else if (m.t === 'start' && u.st === 'sitting') {
-        u.st = 'studying';
-        u.since = now;
-        u.start = now;
-        u.sid = crypto.randomUUID();
-        await this.log(a.id, u, 'SESSION_STARTED');
-      } else if (m.t === 'pause' && u.st === 'studying') {
-        u.acc = elapsed(u, now);
-        u.since = 0;
-        u.st = 'paused';
-        await this.log(a.id, u, 'SESSION_PAUSED');
-      } else if (m.t === 'start' && u.st === 'paused') {
-        u.st = 'studying';
-        u.since = now;
-        await this.log(a.id, u, 'SESSION_RESUMED');
-      } else if (m.t === 'stop' && u.sid) {
+      else if (m.t === 'stop' && u.sid) {
         await this.save(a.id, u, now);
         u = { seat: u.seat, st: 'sitting', acc: 0, since: 0 };
-      } else if (m.t === 'stand' && u.st !== 'studying')
-        return this.finish(a.id, u).then(() => this.broadcast());
-      else return;
+      } else if (m.t === 'stand') {
+        // "stand" ends any session cleanly (studying, paused, or just sitting).
+        await this.finish(a.id, u);
+        await this.broadcast();
+        return;
+      } else {
+        const nx = nextSession(u, m.t, now, crypto.randomUUID());
+        if (!nx) return;
+        u = nx.u;
+        if (nx.event) await this.log(a.id, u, nx.event);
+      }
       await this.ctx.storage.put(key, u);
       await this.broadcast();
     });
@@ -252,7 +321,7 @@ export class Room extends DurableObject {
       const u = await this.ctx.storage.get('u:' + id),
         now = Date.now();
       if (u && !u.lost) {
-        u.acc = elapsed(u, now);
+        u.acc = elapsedMs(u, now);
         u.since = 0;
         u.lost = now;
         await this.ctx.storage.put('u:' + id, u);
@@ -285,10 +354,10 @@ export class Room extends DurableObject {
   }
   async save(id, u, now) {
     await this.log(id, u, u.lost ? 'SESSION_AUTO_STOPPED' : 'SESSION_STOPPED');
-    const sec = Math.floor(elapsed(u, now) / 1000);
-    if (u.sid && sec > 0)
+    const r = sessionRecord(u, id, now);
+    if (r)
       await this.env.DB.prepare('INSERT OR IGNORE INTO study_sessions VALUES(?,?,?,?,?,?)')
-        .bind(u.sid, id, u.seat, u.start, u.lost || now, sec)
+        .bind(r.id, r.user_id, r.seat, r.started_at, r.ended_at, r.duration_seconds)
         .run();
   }
   async finish(id, u) {
@@ -309,11 +378,27 @@ export class Room extends DurableObject {
     await this.ctx.storage.put('off', [...s]);
     await this.broadcast();
   }
+  async setConfig(cfg) {
+    await this.ctx.storage.put('cfg', {
+      activeDesks: cfg.activeDesks,
+      maxCapacity: cfg.maxCapacity,
+      announcement: cfg.announcement || '',
+    });
+    await this.broadcast();
+  }
   async health() {
+    const cfg = (await this.ctx.storage.get('cfg')) || {
+      activeDesks: 100,
+      maxCapacity: 300,
+      announcement: '',
+    };
     return {
       connections: this.ctx.getWebSockets().length,
       seated: (await this.ctx.storage.list({ prefix: 'u:' })).size,
       disabledDesks: (await this.ctx.storage.get('off')) || [],
+      activeDesks: cfg.activeDesks ?? 100,
+      maxCapacity: cfg.maxCapacity ?? 300,
+      announcement: cfg.announcement || '',
     };
   }
   async setVip(top) {
@@ -347,12 +432,26 @@ export class Room extends DurableObject {
         r: a.r,
         seat: u?.seat,
         st: u?.st,
-        ms: u ? elapsed(u, now) : 0,
+        ms: u ? elapsedMs(u, now) : 0,
       };
     });
     const taken = [...all.values()].map((u) => u.seat),
-      off = (await this.ctx.storage.get('off')) || [];
+      off = (await this.ctx.storage.get('off')) || [],
+      cfg = (await this.ctx.storage.get('cfg')) || {
+        activeDesks: 100,
+        maxCapacity: 300,
+        announcement: '',
+      };
     for (const w of socks)
-      this.send(w, { t: 'state', me: w.deserializeAttachment().id, users, taken, off });
+      this.send(w, {
+        t: 'state',
+        me: w.deserializeAttachment().id,
+        users,
+        taken,
+        off,
+        activeDesks: cfg.activeDesks ?? 100,
+        maxCapacity: cfg.maxCapacity ?? 300,
+        announcement: cfg.announcement || '',
+      });
   }
 }
